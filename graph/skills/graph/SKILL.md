@@ -36,11 +36,15 @@ contradiction is raised, not edited away.
 ## 2. Read before writing
 
 - `specgraph near WORD…` finds nodes by words in their statements; `show ID…` prints nodes whole; `why ID` prints
-  whether a node holds, where, and what keeps it from holding; `at PLACE` lists what holds on one place; `draw ID`
-  prints the neighbourhood as Mermaid (`--dot` for Graphviz); `reach ID` lists, by structure alone, the nodes one link
-  away that nobody linked; `history ID` and `--as-of REV` read the past from git. *A node that already says it is
-  found by its words, not by its number; a node it should be linked to is found by `reach`, which needs no shared
-  word.*
+  whether a node holds, where, and what keeps it from holding; `at PLACE` lists what holds on one place; `draw ID…`
+  prints the neighbourhood as the chandelier, in Mermaid (`--dot` for Graphviz); `reach ID` lists, by structure
+  alone, the nodes one link away that nobody linked; `history ID` and `--as-of REV` read the past from git. *A node
+  that already says it is found by its words, not by its number; a node it should be linked to is found by `reach`,
+  which needs no shared word.*
+- **Show the picture with the answer.** An answer about the graph, or a proposed change to it, carries the output of
+  `specgraph draw` for the nodes concerned; a change carries two, before (`draw ID…`) and after
+  (`draw ID… --batch FILE`). *A neighbourhood is checked at a glance in a picture and rebuilt by hand from a list of
+  IDs, and the after picture marks what the change touches and nothing else.*
 - `specgraph lint` prints the errors, one count line per warning, the evidence line (stale, not checkable, recording
   nothing), and the engine's line (how many assertions fail somewhere, how many are not argued yet, how many threats
   are undefended or defended only on credit); `lint --list CODE` names the nodes behind a count, and `why ID` says

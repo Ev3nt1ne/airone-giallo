@@ -383,8 +383,9 @@ Tags or groupings that do not change what holds where are not axes.
 - `near WORD…` finds nodes by the words of their statements; `show ID…` prints nodes whole, with their outcome on
   every place of their domain; `why ID` prints whether a node holds, where, on what, and what keeps it from holding
   (an undefended threat, a missing satisfier, an open gap, contradicting evidence, the bound of its backing);
-  `at PLACE` lists the nodes on one place grouped by outcome; `draw ID` prints the neighbourhood as Mermaid (`--dot`
-  for Graphviz).
+  `at PLACE` lists the nodes on one place grouped by outcome; `draw ID…` prints the neighbourhood as the chandelier,
+  in Mermaid (`--dot` for Graphviz), and with `--batch FILE` the neighbourhood after a batch, what it adds, changes
+  or removes marked.
 - **`reach ID`** lists, by structure alone, the links nobody wrote yet that the node might need. Its anchors are the
   nodes ID is linked to. Ring 1: every live node that satisfies or defends an anchor (a leg), and every node that rests
   on one (requires it, awaits it, is backed by it); ring 2: what each ring-1 leg sharing a place with ID also

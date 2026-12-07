@@ -1,5 +1,6 @@
 """The cascade (--what-if) and the read side on version 2 files: what a change makes stop holding, what still holds
-on fewer legs, what is flagged, and how `at`, `why`, `show` and `draw` show what the engine computes."""
+on fewer legs, what is flagged, and how `at`, `why` and `show` show what the engine
+computes (`draw` is in test_draw.py)."""
 import re
 
 from specgraph.engine import read_as_logic
@@ -374,26 +375,6 @@ class TestGraphView:
             assert line in out
         assert "→ defends ATK-01" in graph(nodes, edges, "show", "DEC-a")
         assert "needs-one" not in out and "attacks" not in out
-
-
-class TestDraw:
-    def test_draw_prints_the_neighbourhood_with_verbs_and_outcomes(self):
-        nodes = [node("ARG-01", ["all"]), node("ASM-01", ["all"]), node("ATK-01", ["all"]), node("REQ-01", ["all"]),
-                 node("DEC-x", ["all"])]
-        edges = [edge("ARG-01", "requires", "ASM-01"), edge("ARG-01", "defends", "ATK-01"),
-                 edge("ATK-01", "obstructs", "REQ-01"), edge("DEC-x", "satisfies", "REQ-01")]
-        out = graph(nodes, edges, "draw", "ARG-01", "--depth", "1")
-        assert "graph LR" in out
-        assert "ARG_01 -->|requires| ASM_01" in out
-        assert "ARG_01 -->|defends| ATK_01" in out
-        assert "REQ_01" not in out            # two edges away: outside depth 1
-        assert "assumption: holds" in out      # ASM-01, taken as given
-        out = graph(nodes, edges, "draw", "ARG-01", "--dot")
-        assert "digraph" in out
-        assert '"ATK-01" -> "REQ-01" [label="obstructs"]' in out   # depth 2 reaches it
-        assert '"DEC-x"' not in out                                  # three edges away
-        out = graph(nodes, edges, "draw", "ARG-01", "--dot", "--depth", "3")
-        assert '"DEC-x" -> "REQ-01" [label="satisfies"]' in out
 
 
 class TestEdgeWhy:

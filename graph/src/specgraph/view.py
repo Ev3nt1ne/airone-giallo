@@ -102,9 +102,9 @@ def show(nid, nodes, edges, logic):
     print()
 
 
-def neighbourhood(nid, edges, depth):
-    """The nodes within DEPTH edges of nid, either direction, and the edges among them."""
-    seen, frontier = {nid}, {nid}
+def neighbourhood(nids, edges, depth):
+    """The nodes within DEPTH edges of any of nids, either direction, and the edges among them."""
+    seen = frontier = set(nids)
     for _ in range(depth):
         nxt = set()
         for e in edges:
@@ -113,7 +113,7 @@ def neighbourhood(nid, edges, depth):
             if e["to"] in frontier:
                 nxt.add(e["from"])
         frontier = nxt - seen
-        seen |= nxt
+        seen = seen | nxt
     return seen, [e for e in edges if e["from"] in seen and e["to"] in seen]
 
 
@@ -124,35 +124,328 @@ def worst(logic, nid):
     return max(outs, key=ORDER.index) if outs else None
 
 
-def draw(nid, nodes, edges, logic, depth, dot):
-    """The neighbourhood as a Mermaid diagram, or Graphviz with dot; each edge labelled with its verb, each node with
-    its kind and its worst outcome."""
-    ids, es = neighbourhood(nid, edges, depth)
-    label = {}
-    for i in sorted(ids):
-        n = nodes[i]
-        o = worst(logic, i)
-        label[i] = f"{i}\n{n.get('kind', '?')}" + (f": {o}" if o else "")
-    lines = []
-    if dot:
-        lines.append("digraph graph_ {")
-        lines.append("  rankdir=LR; node [shape=box, fontname=Helvetica, fontsize=10];")
-        for i in sorted(ids):
-            style = " style=bold" if i == nid else ""
-            lines.append(f'  "{i}" [label="{label[i]}"{style}];')
-        for e in es:
-            lines.append(f'  "{e["from"]}" -> "{e["to"]}" [label="{read_verb(nodes, e)}"];')
-        lines.append("}")
+# ---------- draw: a neighbourhood as the chandelier ----------
+# The picture reads with gravity, as the docs' figures do: evidence is the ceiling, the footing (assumptions and
+# decisions) hangs from it, threats and opens sit beside what they hit, then the requirements, the goals, and the
+# objective at the bottom. Shapes and colours are the docs' legend (figures/legend.svg) and `specgraph page`'s.
+
+# a kind's tier, top to bottom; an edge drawn from a lower tier to a higher one would pull the layout upside down
+TIER = {"evidence": 0, "assumption": 1, "decision": 1, "threat": 2, "open": 2, "requirement": 3, "goal": 4,
+        "objective": 5}
+# the bands: (key, title, kinds, fill, border)
+BANDS = (("ceiling", "EVIDENCE · THE CEILING", ("evidence",), "#fbeef0", "#e8c9cf"),
+         ("footing", "FOOTING", ("assumption", "decision"), "#f1efe7", "#d8d5cc"),
+         ("ends", "ENDS", ("goal", "objective"), "#f3eefb", "#d9ccf0"))
+# a kind's colour is its family's (ends, ours, not ours, what changes truth, the gap marker)
+KIND_COL = {"objective": "#6d3fc0", "goal": "#6d3fc0", "requirement": "#1f63c6", "decision": "#1f63c6",
+            "assumption": "#178a5a", "threat": "#c8243f", "evidence": "#c8243f", "open": "#5f6670"}
+# a kind's shape, after its icon in the legend: Mermaid's bracket pair, Graphviz's shape (and style)
+SHAPE = {"objective": ("(((", ")))", "doublecircle", ""), "goal": ("((", "))", "circle", ""),
+         "requirement": ("(", ")", "box", "rounded"), "decision": ("{", "}", "diamond", ""),
+         "assumption": ("[/", "/]", "parallelogram", ""), "threat": ("[/", "\\]", "trapezium", ""),
+         "evidence": ("{{", "}}", "hexagon", ""), "open": ("((", "))", "circle", "dashed")}
+# each family's line: (Mermaid arrow, colour, width, dash, Graphviz arrowhead, Graphviz style)
+LINE = {"needs-all": ("==>", "#14161b", 3, "", "normal", "solid"),
+        "needs-one": ("-->", "#0e7c86", 1.6, "", "empty", "solid"),
+        "bounds": ("-.->", "#c06a00", 1.6, "7 4", "tee", "dashed"),
+        "attacks": ("-.-x", "#a3133a", 1.6, "2 3", "tee", "dotted")}
+OTHER_LINE = ("-->", "#8a8d94", 1.2, "2 3", "normal", "dotted")
+# a computed state's mark, as `specgraph page` and the legend's badges show it
+STATE_MARK = {"holds": "✓", "not argued yet": "?", "fails": "✗", "defended": "◆", "defended on credit": "◇",
+              "undefended": "!", "stands": "✓", "does not stand": "✗", "stale": "◌"}
+CHANGE_COL, GONE_COL, NOTE_COL = "#e8590c", "#9a9ca2", "#9a9ca2"
+# a needs-all link drawn in truth's direction, from the premise to what rests on it, reads by these words
+TRUTH_WORD = {"requires": "premise of", "awaits": "awaited by"}
+REACH_SHOWN = 3      # reach's suggestions drawn for each node a change adds; the rest are counted in the legend
+LABEL_WIDTH, LABEL_LINES = 26, 2
+
+
+def wrap(text, width=LABEL_WIDTH, lines=LABEL_LINES):
+    """The statement on at most LINES lines of about WIDTH characters, trimmed with an ellipsis."""
+    out, line = [], ""
+    for word in str(text).split():
+        if line and len(line) + 1 + len(word) > width:
+            out.append(line)
+            line = word
+        else:
+            line = f"{line} {word}".strip()
+    if line:
+        out.append(line)
+    if len(out) > lines:
+        out = out[:lines]
+        last = out[-1]
+        while len(last) + 1 > width and " " in last:
+            last = last.rsplit(" ", 1)[0]
+        out[-1] = last.rstrip(" ,.;:") + "…"
+    return [short(o, width) for o in out]
+
+
+def state_text(logic, nid):
+    """What the engine computes for a node, as its label's last line: the worst outcome over its places (and on how
+    many of them, where they differ), and, where it holds, how it is known there."""
+    if nid not in logic.live:
+        return "retired"
+    places = [e for e in logic.elements if logic.present(nid, e)]
+    w = worst(logic, nid)
+    if w is None:
+        return "no truth value" if logic.kind(nid) == "open" else ""
+    at = [e for e in places if logic.outcome(nid, e) == w]
+    know = sorted({k for k in (logic.knowledge(nid, e) for e in at) if k}) if w == "holds" else []
+    spread = f" on {len(at)} of {len(places)} places" if len(at) < len(places) else ""
+    return f"{STATE_MARK.get(w, '')} {w}{spread}" + (f" · {', '.join(know)}" if know else "")
+
+
+def kind_text(n):
+    k = str(n.get("kind", "?"))
+    sub = n.get("about") or n.get("source")
+    return f"{k}, {sub}" if sub else k
+
+
+class Change:
+    """What a batch does to the drawing: the nodes it adds or edits, the links it adds or removes, the nodes it
+    retires; the worst outcome each node had before; reach's legs for each node it adds."""
+
+    def __init__(self, before, logic_before, after, logic_after):
+        b = {n["id"]: n for n in before["nodes"]}
+        a = {n["id"]: n for n in after["nodes"]}
+        same = lambda x, y: {k: v for k, v in x.items() if k != "fingerprint"} == \
+            {k: v for k, v in y.items() if k != "fingerprint"}
+        self.added = {i for i in a if i not in b}
+        self.retired = {i for i in a if i in b and i in logic_before.live and i not in logic_after.live}
+        self.changed = {i for i in a if i in b and not same(a[i], b[i])}
+        eb = {edge_key(e): e for e in before.get("edges") or []}
+        ea = {edge_key(e): e for e in after.get("edges") or []}
+        self.added_edges = set(ea) - set(eb)
+        self.removed_edges = [eb[k] for k in eb if k not in ea]
+        self.was = {i: worst(logic_before, i) for i in b if i in logic_before.live}
+        self.before_edges = before.get("edges") or []
+
+
+def edge_key(e):
+    return (e["from"], e.get("family"), e["to"], tuple(e.get("domain") or ()))
+
+
+def suggestions(logic, nodes, edges, added):
+    """For each node a change adds, reach's legs (what satisfies or defends a node it is linked to, shares a place
+    with it, and is not linked to it): {added id: ([leg ids drawn], how many more)}."""
+    out = {}
+    for nid in sorted(added):
+        if nid not in logic.live:
+            continue
+        legs = [h["id"] for h in reach(logic, nodes, edges, nid) if h["group"] == 0 and h["shares"]]
+        out[nid] = (legs[:REACH_SHOWN], len(legs) - len(legs[:REACH_SHOWN]))
+    return out
+
+
+def picture(nids, nodes, edges, logic, depth, change=None):
+    """The drawing, independent of its syntax: the nodes (each with its band, label lines, marks) and the lines
+    (each with its family, its ends in drawing order, its words, and its mark)."""
+    ids, es = neighbourhood(nids, edges, depth)
+    gone = []
+    if change:
+        ids_before, _ = neighbourhood(nids, change.before_edges, depth)
+        ids |= {i for i in ids_before if i in nodes}
+        gone = [e for e in change.removed_edges if e["from"] in ids and e["to"] in ids]
+        notes = suggestions(logic, nodes, edges, change.added & ids)
+        ids |= {leg for legs, _ in notes.values() for leg in legs}
+        es = [e for e in edges if e["from"] in ids and e["to"] in ids]
     else:
-        lines.append("graph LR")
-        key = {i: re.sub(r"[^A-Za-z0-9]", "_", i) for i in ids}
-        for i in sorted(ids):
-            text = label[i].replace("\n", "<br/>")
-            lines.append(f'  {key[i]}["{text}"]')
-        for e in es:
-            lines.append(f"  {key[e['from']]} -->|{read_verb(nodes, e)}| {key[e['to']]}")
-        lines.append(f"  style {key[nid]} stroke-width:3px")
-    print("\n".join(lines))
+        notes = {}
+    ids = sorted(i for i in ids if i in nodes)     # a link naming a node not in the file is left out (the lint's)
+    es = [e for e in es if e["from"] in nodes and e["to"] in nodes]
+    gone = [e for e in gone if e["from"] in nodes and e["to"] in nodes]
+    pnodes = []
+    for i in ids:
+        n = nodes[i]
+        mark = ""
+        if change:
+            mark = ("NEW" if i in change.added else "RETIRED" if i in change.retired
+                    else "CHANGED" if i in change.changed else "")
+        state = state_text(logic, i)
+        was = change.was.get(i) if change and i not in change.added else None
+        if was and i in logic.live and worst(logic, i) != was:
+            state += f" (was {was})"
+        pnodes.append({"id": i, "kind": n.get("kind"), "band": band_of(n.get("kind")), "focus": i in nids,
+                       "mark": mark, "gone": i not in logic.live,
+                       "lines": [f"{i} · {kind_text(n)}" + (f" · {mark}" if mark else ""), *wrap(n.get("statement", "")),
+                                 state]})
+    plines = []
+    for e, how in [(e, "added" if change and edge_key(e) in change.added_edges else "") for e in es] + \
+            [(e, "removed") for e in gone]:
+        v = read_verb(nodes, e)
+        a, b, words = e["from"], e["to"], v
+        if v in TRUTH_WORD and tier(nodes, e["to"]) <= tier(nodes, e["from"]):
+            a, b, words = e["to"], e["from"], TRUTH_WORD[v]
+        if how:
+            words = f"{'NEW' if how == 'added' else 'removed'} · {words}"
+        elif e["from"] not in logic.live or e["to"] not in logic.live:
+            how = "aside"         # the engine reads no link to a retired node
+        plines.append({"from": a, "to": b, "family": e.get("family"), "words": words, "mark": how})
+    for nid, (legs, _) in notes.items():
+        for leg in legs:
+            a, b = sorted((leg, nid), key=lambda x: tier(nodes, x))
+            plines.append({"from": a, "to": b, "family": None, "words": "reach: consider", "mark": "note"})
+    more = sum(m for _, m in notes.values())
+    return {"nodes": pnodes, "lines": plines, "legend": legend(pnodes, plines, more, notes)}
+
+
+def tier(nodes, nid):
+    return TIER.get(nodes.get(nid, {}).get("kind"), 2)
+
+
+def band_of(kind):
+    return next((b[0] for b in BANDS if kind in b[2]), None)
+
+
+def legend(pnodes, plines, more, notes):
+    """One line under the picture: how to read what it shows, and only that."""
+    fams = {p["family"] for p in plines if p["mark"] != "note"}
+    words = {p["words"].split(" · ")[-1] for p in plines}
+    parts = ["Top to bottom: evidence, the footing, threats and opens, requirements, goals, the objective"]
+    if "needs-all" in fams:
+        parts.append("thick: needs all, drawn from the premise to what rests on it"
+                     + ("" if not words & {"requires", "awaits"} else " (or as stored where that would point up)"))
+    if "needs-one" in fams:
+        parts.append("plain: satisfies (needs one)")
+    if "bounds" in fams:
+        parts.append("dashed: backs (bounds)")
+    if "attacks" in fams:
+        parts.append("dotted with a cross: attacks")
+    if any(p["lines"][-1].startswith(STATE_MARK["defended on credit"]) for p in pnodes):
+        parts.append("◇ defended on credit: every defender holding is only taken as given")
+    if any(p["mark"] in ("NEW", "CHANGED") for p in pnodes) or any(p["mark"] == "added" for p in plines):
+        parts.append("orange: added or changed by the batch")
+    if any(p["gone"] for p in pnodes) or any(p["mark"] == "removed" for p in plines):
+        parts.append("grey: retired, or removed by the batch; a link to a retired node is set aside")
+    if notes:
+        parts.append("grey dotted, reach: a link to consider, not one that exists"
+                     + (f" ({more} more: specgraph reach {', '.join(sorted(notes))})" if more else ""))
+    return "; ".join(parts) + "."
+
+
+def mermaid_text(text):
+    """A label's text, safe inside Mermaid's double quotes (entity codes, no HTML)."""
+    for a, b in (("#", "#35;"), ('"', "#quot;"), ("<", "#lt;"), (">", "#gt;")):
+        text = text.replace(a, b)
+    return text
+
+
+def mermaid(pic, fenced=True):
+    """The picture as a Mermaid flowchart GitHub renders: subgraphs for the bands, classDef for the kinds and the
+    marks, linkStyle for the families; no HTML beyond the line break, no click handlers."""
+    key, used = {}, set()
+    for p in pic["nodes"]:
+        k = "n_" + re.sub(r"[^A-Za-z0-9]", "_", p["id"])
+        while k in used:
+            k += "_"
+        used.add(k)
+        key[p["id"]] = k
+    out = ['%%{init: {"theme": "base", "fontFamily": "Helvetica,Arial,sans-serif", '
+           '"themeVariables": {"fontFamily": "Helvetica,Arial,sans-serif", '
+           '"fontSize": "13px", "primaryColor": "#ffffff", "primaryBorderColor": "#8a8d94", '
+           '"primaryTextColor": "#14161b", "lineColor": "#14161b", "edgeLabelBackground": "#ffffff", '
+           '"clusterBkg": "#f1efe7", "clusterBorder": "#d8d5cc", "titleColor": "#14161b"}}}%%',
+           "flowchart TB"]
+
+    def node_line(p, pad):
+        o, c = SHAPE.get(p["kind"], ("[", "]", "box", ""))[:2]
+        text = "<br/>".join(mermaid_text(t) for t in p["lines"] if t)
+        return f'{pad}{key[p["id"]]}{o}"{text}"{c}'
+
+    for b, title, kinds, fill, border in BANDS:
+        inside = [p for p in pic["nodes"] if p["band"] == b]
+        if inside:
+            out.append(f'  subgraph {b}["{title}"]')
+            out.append("    direction TB")
+            out += [node_line(p, "    ") for p in inside]
+            out.append("  end")
+    out += [node_line(p, "  ") for p in pic["nodes"] if p["band"] is None]
+    styles = []
+    for i, ln in enumerate(pic["lines"]):
+        arrow, col, w, dash, _, _ = LINE.get(ln["family"], OTHER_LINE)
+        if ln["mark"] == "note":
+            arrow, col, w, dash = "-.-", NOTE_COL, 1, "2 3"
+        elif ln["mark"] in ("removed", "aside"):
+            arrow, col, dash = arrow.replace("==>", "-.->").replace("-->", "-.->"), GONE_COL, "4 3"
+        elif ln["mark"] == "added":
+            col = CHANGE_COL
+        out.append(f'  {key[ln["from"]]} {arrow}|"{mermaid_text(ln["words"])}"| {key[ln["to"]]}')
+        styles.append(f"  linkStyle {i} stroke:{col},stroke-width:{w}px" + (f",stroke-dasharray:{dash}" if dash else ""))
+    out += styles
+    for kind, col in KIND_COL.items():
+        dash = ",stroke-dasharray:3 2" if kind == "open" else ""
+        out.append(f"  classDef {kind} fill:#ffffff,stroke:{col},stroke-width:1.7px,color:#14161b{dash}")
+    out.append("  classDef focus stroke-width:3.5px")
+    out.append(f"  classDef change stroke:{CHANGE_COL},stroke-width:3.5px")
+    out.append(f"  classDef gone fill:#f4f4f2,stroke:{GONE_COL},color:{GONE_COL},stroke-dasharray:4 2")
+    for kind in KIND_COL:
+        members = [key[p["id"]] for p in pic["nodes"] if p["kind"] == kind]
+        if members:
+            out.append(f"  class {','.join(members)} {kind}")
+    for cls, test in (("focus", lambda p: p["focus"]), ("change", lambda p: p["mark"] in ("NEW", "CHANGED")),
+                      ("gone", lambda p: p["gone"])):
+        members = [key[p["id"]] for p in pic["nodes"] if test(p)]
+        if members:
+            out.append(f"  class {','.join(members)} {cls}")
+    for b, _, _, fill, border in BANDS:
+        if any(p["band"] == b for p in pic["nodes"]):
+            out.append(f"  style {b} fill:{fill},stroke:{border},color:#14161b")
+    if not fenced:
+        return "\n".join(out + [f"%% legend: {pic['legend']}"])
+    return "\n".join(["```mermaid", *out, "```", "", pic["legend"]])
+
+
+def dot_text(text):
+    return text.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def graphviz(pic):
+    """The picture in Graphviz's DOT, the same scheme: clusters for the bands, the legend as the graph's label."""
+    out = ["digraph neighbourhood {",
+           '  rankdir=TB; newrank=true; fontname="Helvetica"; fontsize=10; labelloc=b; labeljust=l;',
+           f'  label="{dot_text(pic["legend"])}";',
+           '  node [fontname="Helvetica", fontsize=10, style=filled, fillcolor="#ffffff", color="#8a8d94", '
+           'fontcolor="#14161b", penwidth=1.7];',
+           '  edge [fontname="Helvetica", fontsize=9, fontcolor="#474b54"];']
+
+    def node_line(p, pad):
+        _, _, shape, style = SHAPE.get(p["kind"], ("", "", "box", ""))
+        col = CHANGE_COL if p["mark"] in ("NEW", "CHANGED") else GONE_COL if p["gone"] else \
+            KIND_COL.get(p["kind"], "#8a8d94")
+        styles = ",".join(s for s in ("filled", style, "dashed" if p["gone"] else "") if s)
+        width = 3.5 if p["focus"] or p["mark"] in ("NEW", "CHANGED") else 1.7
+        fill = "#f4f4f2" if p["gone"] else "#ffffff"
+        text = "\\n".join(dot_text(t) for t in p["lines"] if t)
+        return (f'{pad}"{dot_text(p["id"])}" [label="{text}", shape={shape}, style="{styles}", color="{col}", '
+                f'fillcolor="{fill}", penwidth={width}' + (f', fontcolor="{GONE_COL}"' if p["gone"] else "") + "];")
+
+    for b, title, kinds, fill, border in BANDS:
+        inside = [p for p in pic["nodes"] if p["band"] == b]
+        if inside:
+            out.append(f"  subgraph cluster_{b} {{")
+            out.append(f'    label="{title}"; labelloc=t; style=filled; fillcolor="{fill}"; color="{border}";')
+            out += [node_line(p, "    ") for p in inside]
+            out.append("  }")
+    out += [node_line(p, "  ") for p in pic["nodes"] if p["band"] is None]
+    for ln in pic["lines"]:
+        _, col, w, _, head, style = LINE.get(ln["family"], OTHER_LINE)
+        if ln["mark"] == "note":
+            col, w, head, style = NOTE_COL, 1, "none", "dotted"
+        elif ln["mark"] in ("removed", "aside"):
+            col, style = GONE_COL, "dashed"
+        elif ln["mark"] == "added":
+            col = CHANGE_COL
+        out.append(f'  "{dot_text(ln["from"])}" -> "{dot_text(ln["to"])}" [label="{dot_text(ln["words"])}", '
+                   f'color="{col}", penwidth={w}, style={style}, arrowhead={head}];')
+    out.append("}")
+    return "\n".join(out)
+
+
+def draw(nids, nodes, edges, logic, depth, dot, change=None, fenced=True):
+    """The neighbourhood of nids, within DEPTH links, as the chandelier: Mermaid (fenced, with its one-line legend
+    under it), or Graphviz with dot. With a change, the graph after a batch, what the batch did marked."""
+    pic = picture(list(nids), nodes, edges, logic, depth, change)
+    print(graphviz(pic) if dot else mermaid(pic, fenced))
 
 
 # reach: how a node bears on what it is linked to. A LEG makes its target hold (a satisfier of a node, a defender of a
@@ -243,7 +536,7 @@ def print_reach(nodes, nid, hits, linked, limit=None):
         print(f"    … {len(hits) - len(shown)} more: reach {nid}")
 
 
-def run(mode, args, data, graph_file_name, logic, at=None, depth=2, dot=False):
+def run(mode, args, data, graph_file_name, logic, at=None, depth=2, dot=False, change=None, fenced=True):
     """One read-side command; returns the exit code."""
     meta = data.get("meta", {})
     grid = grid_of(meta)
@@ -296,12 +589,16 @@ def run(mode, args, data, graph_file_name, logic, at=None, depth=2, dot=False):
                             print(f"      {'':<22} ↳ {r}")
         return 0
 
-    if mode in ("draw", "why", "reach") and args[0] not in nodes:
+    if mode == "draw" and any(a not in nodes for a in args):
+        print(f"not in the graph: {', '.join(a for a in args if a not in nodes)}", file=sys.stderr)
+        return 1
+
+    if mode in ("why", "reach") and args[0] not in nodes:
         print(f"not in the graph: {args[0]}", file=sys.stderr)
         return 1
 
     if mode == "draw":
-        draw(args[0], nodes, edges, logic, depth, dot)
+        draw(args, nodes, edges, logic, depth, dot, change, fenced)
         return 0
 
     if mode == "reach":

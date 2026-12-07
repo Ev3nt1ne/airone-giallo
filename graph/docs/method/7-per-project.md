@@ -52,6 +52,8 @@ different method, and the shared tools would misread it.*
   graph needs no history of its own.
 - **A graph is shown to people, not only checked.** The method asks of any view of it: kinds by column, outcome and
   state by colour, defended on credit shown apart from defended by design, and the neighbourhood of one node on
-  demand. *A graph nobody can read is checked by nobody.* `specgraph page` writes such a view, as one offline page.
+  demand. *A graph nobody can read is checked by nobody.* `specgraph page` writes such a view, as one offline page;
+  `specgraph draw ID…` prints one node's neighbourhood as the chandelier, in Mermaid a Markdown file renders, and with
+  `--batch FILE` the same neighbourhood after a change, what the change adds, alters or removes marked on it.
 
 Back to [the index](README.md).

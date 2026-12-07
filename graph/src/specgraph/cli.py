@@ -3,6 +3,7 @@ import argparse
 import datetime
 import os
 import sys
+import tempfile
 from importlib import resources
 from pathlib import Path
 
@@ -75,10 +76,15 @@ def parser():
     p.add_argument("id")
     p = sub.add_parser("at", help="the nodes placed on a place, grouped by what holds there")
     p.add_argument("place")
-    p = sub.add_parser("draw", help="a node's neighbourhood as Mermaid, or Graphviz with --dot")
-    p.add_argument("id")
-    p.add_argument("--depth", type=int, default=2)
-    p.add_argument("--dot", action="store_true")
+    p = sub.add_parser("draw", help="the neighbourhood of nodes as the chandelier, in Mermaid (Graphviz with --dot); "
+                       "with --batch, after a batch, its changes marked")
+    p.add_argument("ids", nargs="+", metavar="ID")
+    p.add_argument("--depth", type=int, default=2, help="how many links out from the nodes (default: 2)")
+    p.add_argument("--dot", action="store_true", help="Graphviz's DOT instead of Mermaid")
+    p.add_argument("--bare", action="store_true",
+                   help="the Mermaid diagram alone, its legend as a comment (default: a fenced block, the legend under it)")
+    p.add_argument("--batch", metavar="FILE", help="draw the graph after this batch, what it adds, changes or "
+                   "removes marked, and reach's legs for what it adds; the graph file is not touched")
     p = sub.add_parser("reach", help="what else a node bears on through what it is linked to (structure, no words)")
     p.add_argument("id")
     for name in READ_SIDE:
@@ -223,7 +229,21 @@ def cmd_page(a):
     return 0
 
 
+def graph_after(graph, batch_file):
+    """The graph file and the engine's reading of it after a batch, on a copy; the file itself is not touched."""
+    ops = yaml.safe_load(Path(batch_file).read_text(encoding="utf-8"))["ops"]
+    text = batch.apply_ops(Path(graph).read_text(encoding="utf-8"), ops)
+    with tempfile.TemporaryDirectory() as d:
+        copy = Path(d) / "graph.yml"
+        copy.write_text(text, encoding="utf-8")
+        data = read_graph_file(copy)
+    return data, read_as_logic(data["meta"], data["nodes"], data["edges"], root=Path(graph).resolve().parent)
+
+
 def cmd_read(a):
+    if a.cmd == "draw" and a.batch and a.as_of:
+        print("draw: --batch applies to the graph file as it is now; it does not combine with --as-of", file=sys.stderr)
+        return 2
     if a.as_of:
         try:
             data, logic, header = history.as_of(a.graph, a.as_of)
@@ -256,7 +276,17 @@ def cmd_read(a):
     if a.cmd == "at":
         return view.run("at", [a.place], data, name, logic)
     if a.cmd == "draw":
-        return view.run("draw", [a.id], data, name, logic, depth=a.depth, dot=a.dot)
+        change = None
+        if a.batch:
+            try:
+                after, logic_after = graph_after(a.graph, a.batch)
+            except (batch.BatchError, OSError, yaml.YAMLError, KeyError, TypeError) as ex:
+                print(f"draw: --batch {a.batch}: {ex}", file=sys.stderr)
+                return 1
+            change = view.Change(data, logic, after, logic_after)
+            data, logic = after, logic_after
+        return view.run("draw", a.ids, data, name, logic, depth=a.depth, dot=a.dot, change=change,
+                        fenced=not a.bare)
     return view.run(a.cmd, [a.id], data, name, logic)
 
 

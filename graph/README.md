@@ -184,8 +184,8 @@ everything that can move what was decided) is reviewed on its own before `--appl
 `set_statement`, `set_domain`, `set_fields`, `set_status`, `drop_status`, `remove_edge` and `replace_text`; the
 docstring of `src/specgraph/batch.py` shows how each is written.
 
-To look nodes up: `near WORD…`, `show ID…`, `why ID`, `at PLACE`, `draw ID` (Mermaid, or Graphviz with `--dot`), and
-`reach ID`, what else a node bears on through what it is linked to. Each of them reads the graph as it was at a past
+To look nodes up: `near WORD…`, `show ID…`, `why ID`, `at PLACE`, `draw ID…` (the neighbourhood as a picture, below),
+and `reach ID`, what else a node bears on through what it is linked to. Each of them reads the graph as it was at a past
 commit or date with `--as-of`; `history ID` lists every change to a node in git, with its outcome at each step, and
 `actual REV` compares the outcomes with a git revision. `lint --list CODE` names the nodes behind one count line,
 including `--list stale`, `--list unchecked` and `--list unrecorded` for evidence. Each command has `--help`.
@@ -219,6 +219,25 @@ line and end, a state by its badge.
   state or a link family.
 
 The page reads the graph and changes nothing: run it again after an edit to see the new outcomes.
+
+```sh
+specgraph draw REQ-01
+specgraph draw REQ-01 --batch sand.yml
+```
+
+prints the neighbourhood of one or more nodes (`--depth N` links out, 2 by default) as the chandelier, in Mermaid that
+GitHub renders in a Markdown file: a fenced block, then a one-line legend under it. Evidence is on top, then the
+footing (assumptions and decisions), then threats and opens, requirements, goals, and the objective at the bottom, in
+the bands and colours of the documentation's figures. Each node shows its ID, its kind, its statement trimmed, and
+what the engine computes for it, with how it is known. A link is drawn by its family: *needs all* thick, from the
+premise to what rests on it, read "premise of" (drawn as the file stores it, read by its verb, where that would point
+up the picture); *needs one* plain; *bounds* dashed; *attacks* dotted with a cross.
+
+With `--batch FILE`, the picture is the graph after that batch, drawn on a copy: what the batch adds or changes has an
+orange border and says NEW or CHANGED, what it removes or retires is grey, an outcome the batch moves says what it
+was, and each leg `reach` finds for a node it adds is a grey dotted line, a link to consider. The plain `draw` is the
+picture before. `--dot` writes the same picture in Graphviz's DOT, the legend as its label; `--bare` writes the
+Mermaid alone, for a tool that reads a `.mmd` file.
 
 ## Tests
 

@@ -20,7 +20,7 @@ contradiction is raised, not edited away.
 - `specgraph` is a Python package. Installed with
   `uv tool install 'git+https://github.com/Ev3nt1ne/airone-giallo.git#subdirectory=graph'` (`pipx install` takes the
   same argument), or run without installing, at the commit this skill was written for, with
-  `uvx --from 'git+https://github.com/Ev3nt1ne/airone-giallo.git@261602f957613ffe2131e716db10efa9bfa8f930#subdirectory=graph' specgraph …`.
+  `uvx --from 'git+https://github.com/Ev3nt1ne/airone-giallo.git@34303f87827e083cd94bc7d3d665770363fa2212#subdirectory=graph' specgraph …`.
   If neither works, ask the owner to install it; do not reimplement a check. *The tools follow `docs/spec-graph.md`; a
   check written in the session follows memory.*
 - Every command takes `--graph PATH`; the default is `graph.yml` in the current folder. Each has `--help`.

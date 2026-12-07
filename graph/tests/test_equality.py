@@ -5,8 +5,8 @@
                                   the graph file's own), `root` (where `where` resolves), `today` (for L-9), and
                                   `reference` (a JSON file with what another implementation computed on the same file)
 
-The reference holds the places, every node's outcome and reasons on every place, the lint's findings and, when
-present, the cascade of every node. This module compares; it knows nothing of where the reference came from.
+The reference holds the places, every node's outcome and reasons on every place, the lint's findings (its errors,
+and its warnings as {code: [message]}) and, when present, the cascade of every node. This module compares; it knows nothing of where the reference came from.
 """
 import datetime
 import json
@@ -64,8 +64,8 @@ def test_same_reasons(case):
 def test_same_lint_findings(case):
     res, ref = case
     assert sorted(res.errors) == sorted(ref["errors"])
-    assert sorted(res.warnings) == sorted(ref["warnings"])
-    assert {k: sorted(v) for k, v in res.backfill.items()} == {k: sorted(v) for k, v in ref["backfill"].items()}
+    assert {k: sorted(t for _, t in v) for k, v in res.warnings.items()} == \
+        {k: sorted(v) for k, v in ref["warnings"].items()}
     assert engine_summary(res.logic) == ref["summary"]
 
 

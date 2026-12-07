@@ -22,20 +22,20 @@ class TestZeroAxes:
         # no axes, no domains: a requirement holds when its satisfier and what it requires hold, and an obstructing
         # threat is defended
         meta = dict(LITE)
-        nodes = [{"id": "REQ-01", "kind": "requirement", "support": "satisfier"},
-                 {"id": "DEC-daylight", "kind": "decision", "support": "chosen"},
-                 {"id": "ASM-01", "kind": "assumption", "support": "given"},
+        nodes = [{"id": "REQ-01", "kind": "requirement"},
+                 {"id": "DEC-daylight", "kind": "decision"},
+                 {"id": "ASM-01", "kind": "assumption", "about": "world", "support": "given"},
                  {"id": "ATK-01", "kind": "threat"},
-                 {"id": "DEC-blind-stop", "kind": "decision", "support": "chosen"}]
-        edges = [{"from": "DEC-daylight", "type": "satisfies", "to": "REQ-01"},
-                 {"from": "REQ-01", "type": "requires", "to": "ASM-01"},
-                 {"from": "ATK-01", "type": "obstructs", "to": "REQ-01"}]
+                 {"id": "DEC-blind-stop", "kind": "decision"}]
+        edges = [{"from": "DEC-daylight", "family": "needs-one", "to": "REQ-01"},
+                 {"from": "REQ-01", "family": "needs-all", "to": "ASM-01"},
+                 {"from": "ATK-01", "family": "attacks", "to": "REQ-01"}]
         lg = read_as_logic(meta, nodes, edges)
         assert lg.elements == [ALL]
         assert lg.outcome("REQ-01", ALL) == "not argued yet"          # the threat has no defender yet
-        lg = read_as_logic(meta, nodes, edges + [{"from": "DEC-blind-stop", "type": "mitigates", "to": "ATK-01"}])
+        lg = read_as_logic(meta, nodes, edges + [{"from": "DEC-blind-stop", "family": "attacks", "to": "ATK-01"}])
         assert lg.outcome("REQ-01", ALL) == "holds"
-        assert lg.outcome("ATK-01", ALL) == "defended"
+        assert lg.outcome("ATK-01", ALL) == "defended on credit"     # its defender is a chosen, untested decision
 
 
 class TestOneAxis:

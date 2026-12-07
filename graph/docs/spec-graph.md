@@ -1,147 +1,343 @@
 # The specification graph: rules
 
-This document states the rules of the graph: what a node is, what the relations mean, how the engine decides what
-holds and where, what a change does, and what the lint checks. Each rule carries one sentence of reason. The
-tools follow this document; where they disagree, one of them is wrong.
+This document states the rules of the graph: what a node is, what the links mean, how the engine decides what holds
+and where, what a change does, and what the lint checks. Each rule carries one sentence of reason. The tools follow
+this document; where they disagree, one of them is wrong. It describes the graph file's format version 2; §15 says how
+a version 1 file is converted, and the change note at the end what changed.
 
-## 1. The graph file
+## 1. What the graph is for
+
+The graph is a formal store of a project's truths and of what each one depends on, including what is now known to be
+false. *A claim can be checked in the graph; in prose it can only be re-read.* The documents carry the reasoning and
+the prose; a conflict between a document and the graph is a review, never a silent edit of either.
+
+The graph is not a log of discussion, a history (git is one), a replacement for the documents, complete by
+construction, or a reassurance: *an output that can never change is no check.* A rule that costs more than the errors
+it catches goes. A project keeps **one graph**; each objective is a root, and roots may share nodes. *Two graphs of one
+project disagree about the nodes they share, and nothing tells which is current.*
+
+## 2. The graph file
 
 The graph lives in one YAML file, `graph.yml` by default, with three parts:
 
-- `meta`: the schema. Every project-specific value the tools need is here: the ID families, the kinds, the
-  supports, the relation table, the axes, how `where` is resolved. *The tools carry no project's vocabulary, so the
-  same code serves any project.*
+- `meta`: the schema, with `version: 2`. Every project-specific value the tools need is here: the ID prefixes, the
+  kinds a profile uses, the link families and the kinds each may join, the axes, how `where` is resolved, the
+  exemptions. *The tools carry no project's vocabulary, so the same code serves any project.*
 - `nodes`: one line per node, in YAML flow style. *One line per entry keeps diffs readable and lets the batch tool
   edit an entry without rewriting the file.*
-- `edges`: one line per edge.
+- `edges`: one line per edge, `{from: X, family: F, to: Y}`, optionally with `domain` and `why`.
 
 The graph file is the only place an ID is allocated: an ID not in it does not exist. IDs are never renumbered and
-never reused; a node that is withdrawn keeps its line with status `retired` or `superseded`. *A reference written
-anywhere else must keep meaning the same thing.*
+never reused; a node that is withdrawn keeps its line with status `retired`. *A reference written anywhere else must
+keep meaning the same thing.*
 
-Two profiles are shipped (§10). The rules below use the full profile's vocabulary.
+An ID is an address: a prefix from `meta.prefixes` (by default `OBJ`, `GOAL`, `REQ`, `DEC`, `ASM`, `ATK`, `EVD`,
+`OPEN`), a dash, and two or three digits (`meta.id_digits`), or a lowercase slug for the prefixes in
+`meta.slug_prefixes` (`DEC-daylight`). No rule but the ID grammar reads a prefix. *What a node is belongs to its kind,
+which can be corrected without renaming anything.*
 
-## 2. A node
+## 3. Terms
 
-A node is **one proposition, written as one sentence**. *Two claims in one node cannot be supported, threatened or
-withdrawn separately.* Split a node when its parts would be read apart: they hold in different places, each needs
-its own support, or a threat or an open question bears on one part only. A proposition enters the graph only if
-something downstream would change were it to flip. *A node nothing could rest on is bookkeeping, and bookkeeping
-goes stale.*
-
-Each node carries four things that answer different questions.
-
-### 2.1 Family: the address
-
-The ID's prefix (`REQ-04`, `DEC-daylight`) names the family. Numbered families take two or three digits
-(`meta.id_digits`); the families in `meta.slug_prefixes` take a lowercase slug (or a number). No rule but the ID
-grammar reads a family. *A family is how a node is cited; what the node is belongs to its kind, which can be
-corrected without renaming anything.*
-
-### 2.2 Kind: what the statement is
-
-| Kind | What it is |
+| Term | Meaning |
 | :--- | :--- |
-| objective | why the project exists |
-| goal | something wanted that several agents bring about together, or that is not yet assigned to one |
-| requirement | something wanted that the software brings about, given the assumptions it states |
-| expectation | something the software relies on an outside agent to do and cannot force |
-| assumption | how the world is, as the project takes it: a fact about networks, users, mathematics, an adversary's means, held until a measurement settles it |
-| decision | a choice the project made in answer to its forces |
-| threat | what an adversary or the world may do against something the project wants |
-| evidence | a reference to a measurement, a model or a paper: it lends confidence, not truth |
-| check | a test whose failure would refute what it checks |
-| question | an open problem: a part of an argument not developed yet |
-| justification | a reason given for a decision, kept beside it |
-| record | a fact kept for reference that nothing in the argument rests on |
+| **assertion** | a node that is true or not on each place: an objective, a goal, a requirement, a decision, an assumption |
+| **end** | an assertion wanted for itself: an objective or a goal |
+| **footing** | an assertion other nodes can stand on: a requirement, a decision, an assumption |
+| **place** | where a node is asserted to hold (§9); a project without axes has one place, `all` |
+| **premise** | a node that another `requires`: all of a node's premises must hold for it to hold |
+| **satisfier** | a node that `satisfies` another: one satisfier that holds is enough for the other's base |
+| **backing** | evidence that `backs` an assertion |
+| **attacker** | a threat that `obstructs` a node, or evidence that `contradicts` one |
+| **defender** | a footing assertion that `defends` a threat |
+| **gap** | an `open` node that an assertion `awaits` |
+| **outcome** | what the engine computes for an assertion on a place: holds, not argued yet, or fails (§6) |
+| **knowledge state** | how an assertion is known on a place: given, argued, or measured (§4.2) |
+| **on credit** | holding because something is taken as given, neither argued nor measured: the knowledge state *given* (an assumption with `support: given`, a decision with no backing that stands); a defence is on credit when every defender that holds there is *given*. A requirement or a goal with no backing is *argued*, not on credit |
 
-The first six are **assertions** (`meta.assertion_kinds`): each holds or not on each place. A threat is defended
-or not; evidence stands or not; a check, a question, a justification and a record carry no truth value. *The kinds
-come from requirements engineering and assurance cases, where the difference between what is wanted, what is
-assumed and what is chosen is what makes an argument checkable.* A technical means toward a target is a decision,
-not a requirement: *it is wanted only for what it achieves, and it should be replaceable without touching the
-target.*
+*Premise, satisfier, backing, attacker and defender are roles a node plays on one link, never kinds: the same
+requirement may be a premise of one node and the defender of a threat.*
 
-### 2.3 Support: how an assertion comes to hold
+## 4. A node
 
-| Support | The assertion holds when … | What it owes |
+A node is **one proposition, written as one sentence**. *Two claims in one node cannot be supported, attacked or
+withdrawn separately.* Split a node when its parts would be read apart: they hold on different places, each needs its
+own support, or a threat or a gap bears on one part only. A proposition enters the graph only if something downstream
+would change were it to flip. *A node nothing could rest on is bookkeeping, and bookkeeping goes stale.*
+
+A node needs a **purpose**, what it serves, and a **footing**, what it stands on. *Without a purpose a node is
+noise; without a footing it is unsupported, and an absent footing must never read as a pass.*
+
+### 4.1 The kinds
+
+The kinds are eight, fixed by the method; a project never adds its own. *A kind of one project's own makes its graph
+unreadable to the shared tools, and the graphs of two projects drift apart.*
+
+| Group | Kind | What it is | Attributes |
+| :--- | :--- | :--- | :--- |
+| ends | `objective` | why the project exists; a root; it carries no places | — |
+| | `goal` | something wanted that several parties bring about together | — |
+| footing, ours | `requirement` | something wanted that the system we build brings about | — |
+| | `decision` | a choice the project made | — |
+| footing, not ours | `assumption` | something we rely on and do not control | `about`, `settleable`, `support` (§4.3) |
+| change truth | `threat` | what an adversary or the world may do against what we want | — |
+| | `evidence` | something outside our reasoning that tells how things are | `source`, `system`, the record (§4.3) |
+| gap marker | `open` | a known missing piece | `missing`, `home` (§4.3) |
+
+- **A technical means toward a target is a decision, never a requirement.** *It is wanted only for what it achieves,
+  and it should be replaceable without touching the target.*
+- **An assumption is about an agent if someone can act to make it false, about the world if no one can.** *Only an
+  agent's behaviour can be attacked by a threat or brought about by our decisions (incentives); the world is shown
+  false by evidence alone.* An adversary is an agent.
+- **A test that ran is evidence; a test still to write is an `open`, `missing: evidence`.** *A planned test checks
+  nothing yet, and counting it as a check reads a promise as a measurement.*
+- **Justifications and records are not nodes.** A decision's reason is its links, and its prose lives in the
+  documents; a lesson, a milestone or a project risk is a document, which cites nodes by ID. *A node nothing can rest
+  on and that computes nothing is a second copy of the documents, edited once.* A milestone's or a gate's exit is an
+  assertion (§16).
+
+### 4.2 What is computed
+
+The engine computes, on each place:
+
+- an assertion's **outcome**: holds, not argued yet, or fails (§6);
+- a threat's **defence**: defended, defended on credit, or undefended;
+- evidence's **standing**: stands, does not stand, or stale (§5.3);
+- an assertion's **knowledge state**: **given** (an assumption with `support: given`, or a decision with no backing
+  that stands), **measured** (backing that stands reaches the place, and the assertion awaits no `missing: evidence`
+  gap there), **argued** otherwise.
+
+| Kind | Outcome on a place | Knowledge states it can take |
 | :--- | :--- | :--- |
-| `given` | what it requires holds: it is taken as given | the date it was last confirmed and how long it may go unchecked (L-9) |
-| `chosen` | what it requires holds: the project chose it | for a decision, what it is for (W4) |
-| `premises` | what it requires holds: its premises are jointly enough | its premises (L-3); a check once declared validated (W5) |
-| `satisfier` | what it requires holds **and** one of its satisfiers holds | a satisfier, or it is not argued yet |
+| objective | one outcome, for it has no places | argued |
+| goal, requirement | holds / not argued yet / fails | argued, measured |
+| decision | holds / not argued yet / fails | given (chosen), measured |
+| assumption | holds / not argued yet / fails | given, argued, measured |
+| threat | defended / defended on credit / undefended | — |
+| evidence | stands / does not stand / stale | — |
+| open | live, until it is retired when answered | — |
 
-A kind does not fix the support: a requirement may be argued from its premises, a goal may need a satisfier. *Kind
-says what a statement is; support says how it is argued; the engine reads only the second.*
+*A declared truth can disagree with the graph and a computed one cannot*, so only *given* is declared, with the date
+it was last confirmed and how long it may go unchecked. The knowledge state changes over a node's life; the kind does
+not. It is printed beside every outcome: where the assertion holds it says how it is known, where it does not, how it
+would be known once it held (`not argued yet, argued`). *The outcome says whether; the knowledge state says on what.*
 
-### 2.4 Status: declared, never truth
+### 4.3 Attributes
 
-`active` (the default), `candidate` (asserted, not yet validated), `suspect` (failed in a cascade, until a review
-clears it), `open` (a condition waiting on a work item, named in its `homed_by`), `retired`, `superseded`. Whether a
-node holds is computed (§4), never read from its status; a status only leaves retired and superseded nodes out of
-the logic and holds a few declarations to account (L-1, W5). *A declared truth can disagree with the graph; a
-computed one cannot.* A milestone's exit criteria may be written as conditions with status `open`, each homed by the
-work item that closes it; the milestone is ready to put to the owner when none of its conditions is open and each
-holds.
+| Field | On | Values | Why |
+| :--- | :--- | :--- | :--- |
+| `about` | assumption | `agent` or `world` | it decides whether threats or only evidence can make the assumption false (§4.1) |
+| `settleable` | assumption | `falsifiable` (some evidence could settle it) or `trust` (nothing can) | an assumption nothing can settle is held on trust forever, and the reader should see which ones are |
+| `support` | assumption | `given`; `premises` (derived from what it requires); `satisfier` (brought about by decisions: `about: agent` only) | an assumption may be taken as given, derived, or brought about; the engine reads which |
+| `reviewed`, `watch` | assumption with `support: given`; evidence from a paper or a proof | a date `YYYY-MM-DD`; a number of days | what is taken as given decays silently, and a date makes the decay visible |
+| `source` | evidence | `test`, `run`, `paper`, `proof` | a run and a paper go stale in different ways |
+| `system` | evidence | what produced it | a figure measured on one system supports a claim about another only through an assumption that says so (§5.2) |
+| `commit`, `paths` | evidence from a test or a run, optional | the commit it ran on (quoted); the paths of the code its result depends on | the engine can then tell when the code under a result changed |
+| `missing` | open | `argument` or `evidence` | a missing argument leaves its assertion unargued; missing evidence only leaves it unmeasured |
+| `home` | open, optional | the plan item that will answer it | a gap with no home is answered by nobody |
 
-### 2.5 Other fields
+The other kinds' base is fixed by the kind and is not written: an objective and a requirement must be brought about
+by a satisfier; a goal too, unless it is refined into sub-goals that are all needed (§6); a decision is chosen. *A
+field the engine would read differently from what the kind says is a contradiction waiting in the file.*
+
+Evidence that records neither `commit` and `paths` nor `reviewed` and `watch` is not judged for staleness; the lint
+counts it (§12). *An unrecorded run cannot be found stale, and the count says how many cannot.*
+
+### 4.4 Status: declared, never truth
+
+`active` (the default), `candidate` (asserted, not yet adopted), `retired`. A retired node may name what retired it,
+`retired_by: ID`: the evidence that refuted it, or the node that replaced it. Whether a node holds is computed (§6),
+never read from its status; a status only leaves retired nodes out of the logic. *A status that says "done" while the
+decision under it was withdrawn is the error the graph exists to prevent.*
+
+A condition that is not done yet is not a status: it is an `open` node the condition `awaits`. *A gap that is a node
+can be computed with; a status cannot.*
+
+### 4.5 Other fields
 
 - `statement`: the sentence. `fingerprint`: the first eight hex digits of a hash of the statement, written by
   `lint --fix`. *A statement that changes without review is caught by the fingerprint, and its cascade is printed.*
-- `where`: the document that defines the node, with the sections and IDs it cites (§8). *An attribute nobody can
+- `where`: the document that defines the node, with the sections and IDs it cites (§13). *An attribute nobody can
   follow is no attribute.*
-- `domain`: where the node is asserted to hold (§5).
-- `reviewed` and `watch` (days), on anything taken as given; optionally `settled_by`, what would turn it into
-  evidence. *Assumptions about the world decay silently; a date makes the decay visible.*
-- `system`, on evidence: what produced it (§7, W6).
+- `domain`: where the node is asserted to hold (§9); every kind but the objective carries one once axes are declared.
 
-An edge may carry `domain` (§5) and `why`, one line on the reason the dependency holds, which the read side prints
-with the edge. *A reason stored as a comment cannot be read back by any tool.*
+An edge may carry `domain` (§9) and `why`, one line on the reason the dependency holds, which the read side prints with
+the edge. *A reason stored as a comment cannot be read back by any tool.*
 
-## 3. Relations
+## 5. The links
 
-The relation set is closed, and each relation joins only the kinds listed in `meta.relations` (W0). In that table
-`assertion` stands for every assertion kind.
+### 5.1 Four families; the verb is derived
 
-| Relation | Reading | From | To |
-| :--- | :--- | :--- | :--- |
-| `requires` | y is a **necessary** condition of x | an assertion, evidence, a record | a goal, requirement, expectation, assumption or decision |
-| `satisfies` | x, together with everything y requires, is **sufficient** for y | a decision, goal, requirement or expectation | an objective, goal, requirement or expectation whose support is `satisfier` |
-| `mitigates` | x **defeats** threat t | a decision, goal or requirement | a threat |
-| `obstructs` | threat t defeats g unless one of t's defenders holds | a threat | an objective, goal, requirement or expectation |
-| `evidenced-by` | e **supports** x: confidence, not proof | an assertion | evidence |
-| `verified-by` | t is a check whose failure would refute x | an assertion | a check |
-| `awaits` | x's argument has a hole that question q names | an assertion, threat, evidence, check or record | a question |
+An edge stores its **family**. The verb a reader sees is derived from the family and the kinds at the two ends, and is
+never stored. *A stored verb can disagree with the kinds it joins; a derived one cannot.* The kinds each family may
+join are data, `meta.families`, which the profiles carry (W0).
 
-A decision's justification is what it satisfies or mitigates; its premises, what it requires; its checks, what it
-is evidenced-by or verified-by. **A requirement names the condition it needs, not the decision that currently
-provides it.** *Then replacing the decision withdraws one satisfaction and leaves the requirement standing, waiting
-for a new satisfier, instead of retracting everything above it.* A decision that only restates the requirement it
-would satisfy justifies nothing: the argument is circular, and the link goes.
+| Family | From | To | Verb | Read from the target | Effect on the target |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `needs-all` | an assertion | footing; or a goal, from its parent goal (sub-goals) | `requires` | it is a premise of the source | the source holds only where every premise holds |
+| `needs-all` | evidence | an assumption, `about: world`, `support: given` | `requires` | it bridges the evidence (§5.2) | the evidence stands only where it holds, and reaches where it holds |
+| `needs-all` | an assertion | an open | `awaits` | it is a gap in the source | `missing: argument`: the source is at best not argued yet; `missing: evidence`: no effect on the outcome, the source is not measured |
+| `needs-all` | evidence | an open | `awaits` | it is a gap in the evidence | `missing: argument`: the evidence does not stand, so what it contradicts is at best not argued yet and what it backs is not measured by it; `missing: evidence`: no effect |
+| `needs-one` | a goal → an objective; a requirement, an assumption about an agent, or a sub-goal → a goal; a decision → a requirement; a decision → an assumption about an agent | | `satisfies` | it is satisfied by the source | the target's base holds where one satisfier holds |
+| `bounds` | evidence | an assertion, never the objective | `backs` | it is backed by the evidence | the target holds only where the evidence reaches, and is measured there; stale evidence is read as absent (§5.3) |
+| `attacks` | a threat | a requirement, an assumption about an agent | `obstructs` | it is obstructed by the threat | the target holds only where the threat is defended; elsewhere it is not argued yet, never failing for it |
+| `attacks` | evidence | an assertion, never the objective | `contradicts` | it is contradicted by the evidence | the target fails where the evidence stands |
+| `attacks` | footing | a threat | `defends` | it is defended by the source | the threat is defended where one defender holds; on credit where every defender that holds there is given |
 
-## 4. The holding rule
+- **Four families, not three.** *Removing a claim's evidence does not weaken the claim, it unbounds it: evidence limits
+  where a claim holds, which is neither "all of" nor "one of".*
+- **Evidence is never a premise and never a satisfier; it bounds or contradicts.** *Evidence is always true about
+  itself (that run, on that commit, on that machine, gave that figure), so as a premise it would add nothing and read
+  one machine as everywhere, and as a satisfier it would make a claim hold on every place the claim names.* Bounds is
+  the safe form of "evidence is enough": enough, but only where it reaches.
+- **Premises are footing, with one exception: a goal requires its own sub-goals** when all of them are needed. *Nothing
+  rests on an end, things serve ends; a goal needing every one of its sub-goals is refinement, from the end
+  downward.* Alternative sub-goals each `satisfies` the goal.
+- **A requirement may require a requirement; only a decision satisfies one.** *A requirement that holds only where
+  another holds is a premise; a requirement brought about by another would hide the choice that brings it about.*
+- **A requirement names the condition it needs, not the decision that provides it today.** *Then replacing the
+  decision withdraws one satisfaction and leaves the requirement standing, waiting for a new satisfier, instead of
+  retracting everything above it.*
+- **Only nodes are attacked, never a link.** An inference worth attacking ("this decision achieves that goal") becomes
+  a node, and the attack aims at that node. *Attacking nodes only loses nothing and keeps the logic simple.*
+- **A defence is all or nothing.** A partial defence is written as two threats: the part defended, and the remainder,
+  undefended or awaiting an open (§8). *A defence that "lessens" a threat leaves the reader to guess what is left.*
+- **Defenders are footing only**, never a goal or the objective; any footing may defend, an assumption about the world
+  included, and the defence is on credit where every defender that holds is given. *Security often rests on what the
+  world is taken to be, and the viewer must not show a hope as a design.*
+- **Being a premise of a node does not defend the node's threats; only `defends` does.** *A threat answered by a
+  premise nobody linked to the threat reads as defended to nobody, and the engine agrees.*
+- **`awaits` is `needs-all` aimed at an open**, kept as its own verb for reading; **`defends` is an attack on an
+  attacker**, shown with its family so it is not read as support.
 
-On each place (§5), with the nodes present there and the edges that count there:
+### 5.2 Evidence's bridge and reach
 
-- An **assertion holds** when everything it `requires` holds; if its support is `satisfier`, one of its
-  satisfiers holds; every threat that `obstructs` it is defended; and it `awaits` no open question there.
-- A **threat is defended** where it awaits no open question and one of its defenders (`mitigates`) holds.
-- **Evidence stands** where everything it requires holds.
+Evidence that bounds or attacks something names its `system` and `requires` an assumption about the world, taken as
+given, that this system stands for the places it reports on (W6). *A figure measured on one system says something
+about another only through an assumption that says so, which can then be dated, watched and attacked by evidence.*
 
-`requires` is AND; `satisfies` is OR: each satisfier, with what its target requires, is claimed to be enough on its
-own, as each defender is against its threat. *When only a combination is enough, the combination is a node of its
-own that requires its parts and satisfies the target; written flat, the graph would claim more than is meant.*
+Evidence **reaches** its own places, and the places where its bridging assumption holds, within the link's own domain
+where the link has one. Only the evidence's own assumptions bridge. *An assumption the claim itself requires says
+nothing about where the measurement was taken, and would carry one run to every place.* An assertion backed by
+evidence holds only where some backing that counts reaches; beyond, it is at best **not argued yet** (*beyond its
+evidence*), never failing for it, *since a new run or a new bridge would fill the gap.* Of the links from evidence,
+only `contradicts` makes an assertion fail. An assertion with no backing is not bounded, nor is one whose only backing
+is stale (§5.3).
 
-An assertion that does not hold is **not argued yet** when it would hold if every open question were answered,
-every assertion without a satisfier were satisfied, every threat without a defender were defended, and every
-required node absent from the place held. Otherwise it **fails**. Both sets are least fixpoints, so **an assertion
-supported only through itself fails.** *"Not argued yet" is a hole someone has to fill; "fails" is a contradiction
-in what is written. The two call for different work, so they are kept apart.*
+Where only the bridge reaches, the evidence measures the place only if it stands on every place of its own and the
+bridge holds there. *A bridge carries a result to other places; evidence that stands nowhere has no result to carry.*
 
-A node that requires a retired or superseded node is not argued yet there, and the reason says so. *A withdrawn
-statement can no longer be relied on, but withdrawing it is not a proof of the opposite.*
+### 5.3 Standing and staleness
 
-## 5. Places
+Evidence **stands** where it awaits no open that misses an argument and what it requires holds. Evidence is **stale**
+when a test or a run's `paths` changed between its `commit` and the working tree, or a paper or a proof is past
+`reviewed` plus `watch`. **Stale evidence is read as absent**: it neither bounds, nor measures, nor contradicts. A
+claim whose only evidence is stale reads exactly as it would with none (argued and unbounded where its other support
+holds), and what stale evidence contradicts no longer fails by it; the evidence line still counts it as stale (§12).
+*Otherwise measuring a claim and letting the measurement go stale would leave the claim worse off than never measuring
+it, and nobody would record evidence.* A record git cannot check (a commit the clone does not hold, as in a shallow
+checkout) is counted as not checkable, never as stale. Name the paths narrowly: *any change to them, a comment
+included, makes the run stale.*
+
+### 5.4 A statement can be false
+
+A measurement that refutes an assertion enters as evidence that `contradicts` it. The assertion **fails** where that
+evidence stands, whatever its satisfiers, and the failure spreads to what requires it. *A satisfier claims to be
+enough, and the measurement shows on those places that it was not;* the satisfiers keep their own outcome. A falsified
+assumption passes through three stages: **falsified** (it fails where the evidence stands, live and visible, and `why`
+names the evidence), **ruled** (narrowed to the places the evidence did not measure, or replaced, by an ordinary
+change), **retired** (`retired_by` names the evidence or the replacement). The evidence stays through all three; only
+what it reaches shrinks. *Deleting the evidence that refuted a claim invites the claim back.*
+
+## 6. The holding rule
+
+For any assertion X on one place:
+
+```
+holds(X)  ⇔  base(X)
+           ∧  every premise of X holds                    (needs-all)
+           ∧  every threat against X is defended           (attacks: all of its threats)
+           ∧  no evidence that stands contradicts X        (attacks)
+           ∧  the place is within the reach of X's backing (bounds, when X is backed)
+           ∧  X awaits no open with missing: argument      (needs-all)
+
+base(X)   =  true                              if X is a decision, or an assumption given or derived from premises,
+                                               or a goal that nothing satisfies, on a place where a link
+                                               to one of its required sub-goals counts (refined: all needed)
+          =  some satisfier of X holds         if X must be brought about: an objective, a goal, a requirement,
+                                               an assumption with support: satisfier                  (needs-one)
+
+defended(T) on a place  ⇔  some defender of T holds there                                            (needs-one)
+```
+
+- *"Needs one" lives in the base because it answers where X's truth comes from at all; "needs all" lists what every X
+  must meet regardless.* A decision or a world assumption already has its base (our choice, the world), so a
+  satisfier there would change nothing, and the families do not allow one.
+- *A goal is refined in one of two ways: into alternatives, each of which `satisfies` it, or into parts that are all
+  needed, which it `requires`.* A goal with satisfiers takes its base from them, and its required sub-goals gate it as
+  premises; a goal with no satisfier and at least one required sub-goal is argued from its sub-goals alone, on the
+  places where one of those links counts. On a place where none counts, nothing refines it there, and with no
+  satisfier it is not argued yet. *An absent footing must never read as a pass.*
+- *A target needs all its threats defended, and a threat is defended by one of its defenders:* the attack family is
+  built of the same two logics as the support families. **A threat never makes its target fail**: undefended, the
+  target is not argued yet. *A threat is what may happen, not what was shown to happen; only evidence that contradicts
+  a node shows it false.*
+- *When only a combination of satisfiers is enough, the combination is a node of its own that requires its parts and
+  satisfies the target;* written flat, the graph would claim that each part is enough alone.
+
+An assertion that does not hold is **not argued yet** where it would hold if every open with `missing: argument` were
+answered, every assertion without a satisfier were satisfied, every threat were defended, every required node absent
+from the place held, every piece of evidence whose standing is not argued yet were settled, and every backing reached
+the place. Otherwise it **fails**. *"Not argued yet" is a hole someone has to fill; "fails" is a
+contradiction in what is written or in what was measured. The two call for different work, so they are kept apart.*
+
+Both readings are least fixpoints, so **an assertion supported only through itself fails**. Whether evidence stands
+may rest on what other evidence contradicts, so the two readings, what holds and what could hold, are computed in
+rounds until neither moves (the well-founded reading of negation). *A graph with no `contradicts` link and no
+assertion beyond its evidence computes exactly what it would without either rule.*
+
+A node that requires a retired node is not argued yet there, and the reason says so. *A withdrawn statement can no
+longer be relied on, but withdrawing it is not a proof of the opposite.*
+
+## 7. Each kind's contract
+
+| Kind | Stands on | Serves | Attacked by | Changed by |
+| :--- | :--- | :--- | :--- | :--- |
+| objective | one of its goals | nothing: it is a root | nothing | its goals |
+| goal | one of: requirements, assumptions about agents, sub-goals; or, with none of those, all of its required sub-goals; all of: its premises (sub-goals included); its backing (validation: the right thing was built) | an objective, or a parent goal | nothing (§8) | satisfiers, premises, backing |
+| requirement | one of: decisions; all of: its premises; its backing (verification: it was built right) | a goal, or a requirement that requires it | threats, evidence | defenders, satisfiers, premises, backing, staleness |
+| decision | chosen; all of: its premises, one at least (W12); its backing | what it satisfies or defends (W4) | evidence | premises, backing, staleness |
+| assumption about an agent | given (dated and watched, L-9), or one of: decisions (incentives); all of: its premises; its backing | what it is a premise, satisfier or defender of (L-8) | threats, evidence | defenders, satisfiers, backing, staleness, its watch |
+| assumption about the world | given (dated and watched, L-9), or all of: its premises (derived); its backing | what it is a premise, a bridge or a defender of (L-8) | evidence | premises, backing, staleness, its watch |
+| threat | no truth of its own; its defence stands on one of its defenders | it obstructs at least one requirement or assumption about an agent; each target needs all its threats defended | its defenders (`defends`) | its defenders |
+| evidence | its bridging assumption (W6); its record (W14) | it backs or contradicts at least one assertion, never the objective | nothing | changes to its paths, its watch |
+| open | nothing | at least one assertion awaits it; its `home` names the plan item that will answer it | nothing | being answered |
+
+*A contract per kind turns a misplaced link into a visible mistake, which the diagnostics below name.*
+
+## 8. Diagnostics: a misplaced link is a modelling mistake
+
+Before writing a link, read this table. *A link the families refuse, or the lint warns about, usually says the model
+is missing a node, not that the rule is in the way.*
+
+| If you are about to write … | it means … |
+| :--- | :--- |
+| a threat on a goal | a refinement is missing: a requirement or an assumption about an agent under the goal, which the threat obstructs |
+| a threat on a decision | either the decision is not enough (aim the threat at what the decision serves, and make the decision its defender), or the decision is wrong (that is evidence that contradicts it) |
+| a threat on an assumption about the world | if someone can make it false, the assumption is about an agent; if no one can, what you hold is evidence |
+| a threat on a node that is refined further (W16) | aim it at the refining node it actually hits |
+| a partial defence | split the threat: the part defended, and the remainder, undefended or awaiting an open |
+| a goal as a premise of a footing node | it is inverted: the node serves the goal (a goal requiring its own sub-goals is refinement, and allowed) |
+| a requirement satisfying a requirement | a decision is missing between them, or the first is a premise of the second |
+| evidence on the objective | aim it at the goal it validates |
+| evidence as a premise or a satisfier | write the claim the evidence supports (what the number means, and where), and let the evidence back that claim |
+| a decision with no premise (W12) | the choice rests on something nobody wrote: name it, or excuse the node in `meta.premise_ok` with the reason |
+| a defender, or a satisfier, that only restates the requirement it serves | it argues nothing: name what makes the threat fail, or what makes the requirement true |
+
+**A number worth relying on becomes a claim.** A figure from a run is written as an assertion that says what the
+number means and where it holds, and the run's evidence backs that assertion. *Evidence is true of itself only; the
+claim is what can be wrong, so the claim is what the graph must carry.*
+
+## 9. Places
 
 A node holds *somewhere*. The places come from the axes in `meta.axes`:
 
@@ -164,9 +360,8 @@ ambiguous.
 
 A **domain** is a list of tokens: a place; a wildcard, where `*` stands for every value of one axis (`PROD.*`,
 `*.SERVER`, `*.CLIENT~*.SERVER` for that interface on every environment, `STAGING.*>PROD` for that move on every
-side; the axis an interface or a transition is on takes a value, never `*`); or `all` for every cell.
-Kinds that carry a domain are listed in `meta.domain_kinds`; once a graph declares axes, each live node of those
-kinds has one (W1). An objective, a justification and a record carry none.
+side; the axis an interface or a transition is on takes a value, never `*`); or `all` for every cell. Once a graph
+declares axes, every live node but the objective has a domain (W1); an objective carries none.
 
 The **sides** of an interface or a transition are the two cells it joins. A domain **covers** a place when the place
 is in it; when the place is a boundary and the domain holds on one of its sides; or when the place is a cell and the
@@ -175,65 +370,110 @@ boundary may rest on statements about either side.*
 
 A node is **present** on a place its domain covers; a node without a domain is present everywhere. An edge
 **counts** on a place when its source is present, its domain (its own, else its source's) covers the place and,
-except for `requires`, its target is present. An edge may carry a domain within its source's (W0) when the
-dependency holds on part of the source's domain only. Every place is evaluated, whichever domains exist. *A boundary
-that no domain names is still a place where something may fail.*
+except for `needs-all`, its target is present. A `contradicts` link counts, besides, only on its own cells where its
+target is present and on the boundaries of those cells, never on a merely adjacent cell. *A run on one cell says
+nothing of a node held only on its neighbour, though both are read on the boundary between them.* An edge may carry a
+domain within its source's (W0) when the dependency holds on part of the source's domain only. Every place is
+evaluated, whichever domains exist. *A boundary that no domain names is still a place where something may fail.*
 
 Tags or groupings that do not change what holds where are not axes.
 
-## 6. The cascade
+## 10. Reading the graph
 
-`lint --what-if NODE` simulates a change: the node is made to fail (a threat: its defence is set aside) and the
-graph is read again, place by place. Compared with before:
+- `near WORD…` finds nodes by the words of their statements; `show ID…` prints nodes whole, with their outcome on
+  every place of their domain; `why ID` prints whether a node holds, where, on what, and what keeps it from holding
+  (an undefended threat, a missing satisfier, an open gap, contradicting evidence, the bound of its backing);
+  `at PLACE` lists the nodes on one place grouped by outcome; `draw ID` prints the neighbourhood as Mermaid (`--dot`
+  for Graphviz).
+- **`reach ID`** lists, by structure alone, the links nobody wrote yet that the node might need. Its anchors are the
+  nodes ID is linked to. Ring 1: every live node that satisfies or defends an anchor (a leg), and every node that rests
+  on one (requires it, awaits it, is backed by it); ring 2: what each ring-1 leg sharing a place with ID also
+  satisfies, defends or requires. Nodes already linked to ID are left out. The list is ranked: sharing a place with ID
+  first, legs before dependants before ring 2, then by the number of paths, then by ID. *The engine carries a failure
+  up a premise but never down to a satisfier or a defender, so a leg nobody linked is where a dependency hides; and
+  two nodes that share no word can still be one link apart.*
+- **`history ID`** prints every change to the node in git and its outcome at each step; **`--as-of
+  <commit|YYYY-MM-DD>`** reads the graph and the tools as they were then, with that commit's own date for staleness.
+  Both refuse plainly in a shallow clone or outside a repository; an impossible date is refused, and so is a commit
+  whose graph file cannot be read. *The history lives in git, so the graph needs no second store of it, only a way to
+  read it.* `--as-of` and `history` read a past version 1 file through the converter.
+- The read side reads format version 2 only: on a version 1 working file it refuses plainly and names `convert`
+  (§15). *Read as version 2, a version 1 file loses every link silently.*
+
+## 11. The cascade
+
+`lint --what-if NODE` simulates a change: the node is made to fail (a threat: its defence is set aside; evidence: it
+stops standing) and the graph is read again, place by place. Compared with before:
 
 | Link to what changed | What happens to the node | Spreads? |
 | :--- | :--- | :--- |
-| `requires` | **fails** | yes |
+| `requires` (it was a premise) | **fails** | yes |
 | `satisfies`, and every satisfier that held is lost | **fails** (unsatisfied) | yes |
 | `satisfies`, and a satisfier that holds remains | **warning**: still holds, on fewer legs | no |
-| `mitigates` | **warning** if a defender that holds remains; else the threat is **flagged** undefended, and what it obstructs **fails** | the flag no; what it obstructs, yes |
-| `evidenced-by`, `verified-by` | **flag**: lost backing | no |
-| `requires`, from evidence or a record | **flag** | no |
-| `awaits` | **flag**: re-review | no |
-| the changed node is a threat | what it obstructs **fails** where it held through that defence | yes |
+| `defends` | **warning** if a defender that holds remains; else the threat is **flagged** undefended, and what it obstructs is **not argued yet** where it held through that defence | the flag no; what it obstructs, yes |
+| `backs`, and other backing still reaches the place | **flag**: lost backing | no |
+| `backs`, and the changed evidence was the only backing reaching the place | **not argued yet** there: beyond its evidence | yes |
+| `contradicts`, from evidence that comes to stand | **fails**: contradicted | yes |
+| `contradicts`, from evidence that changed or stopped standing | **lifted**: it holds, or is not argued yet, where it failed; listed for re-review | no: nothing fails |
+| `requires`, from evidence (its bridge failed) | **flag** on the evidence and on what it backs | no |
+| `awaits` (the open is answered or changed) | **flag**: re-review | no |
+| the changed node is a threat | what it obstructs is **not argued yet** where it held through that defence | yes |
 
-"Every satisfier is lost" is judged when nothing more fails, *since two satisfiers can fail a step apart.* The
-report also lists what rests on the change but did not hold there before, and says where the changed node itself did
-not hold. A cascade can start from a place (`--what-if PROD.SERVER`): every node whose domain covers it fails
-there, and the cascade is evaluated at that place.
+"Every satisfier is lost" is judged when nothing more fails, *since two satisfiers can fail a step apart.* The report
+also lists what rests on the change but did not hold there before, what the change lifts, and where the changed node
+itself did not hold. A cascade can start from a place (`--what-if PROD.SERVER`): every node whose domain covers it
+fails there, and the cascade is evaluated at that place.
 
-The cascade computes the *potential* impact; a person's review decides the actual one, and marks a failed node
-`suspect` until it is re-argued. *A tool can show that the graph is consistent; only a reader can say whether a
-satisfier is in fact enough.*
+The cascade computes the *potential* impact; a person's review decides the actual one. A node the change makes fail
+is shown failing by the engine until it is re-argued; no status marks it by hand. *A tool can show that the graph is
+consistent; only a reader can say whether a satisfier is in fact enough, and a computed failure cannot be forgotten
+the way a hand-set mark can.*
 
-## 7. The lint
+## 12. The lint
 
 The lint checks the graph file's form. Whether a node holds is the engine's, printed on a line of its own, never a
-check. Each check reads a node's kind or support, never its family.
+check. Each check reads a node's kind and attributes, never its prefix.
+
+**Errors** are kept for what makes the file unreadable or a link meaningless; the lint exits non-zero on any.
+**Warnings are light**: each code prints one count line, `--list CODE` names the nodes behind it, and none blocks a
+commit. *Too many warnings become the floor and hide the one that matters, so a warning is something to read, never a
+gate.*
 
 | Rule | Check | Level | Why |
 | :--- | :--- | :--- | :--- |
-| L-1 | the file reads as YAML with no key given twice; every ID matches the grammar; IDs unique; statuses and edge types known; every edge's ends exist; `open` names its work item (`homed_by`) | error | a duplicated key is silently dropped by YAML, and a dangling edge argues nothing |
-| L-2 | no family prefix is a prefix of another | error | an ID must be readable without knowing the list |
-| L-3 | an assertion argued from its premises names at least one (`requires`) | error | a claim with no stated premise is trivial or hides one |
+| L-1 | the file reads as YAML with no key given twice; `meta.version` is 2; every ID matches the grammar; IDs unique; statuses and families known; every edge's ends exist; a `retired_by` names a node | error | a duplicated key is silently dropped by YAML, and a dangling edge or retirement argues nothing |
+| L-2 | no prefix is a prefix of another | error | an ID must be readable without knowing the list |
+| L-3 | an assumption with `support: premises` requires at least one node | error | a claim derived from nothing is trivial or hides its premise |
 | L-6 | every statement matches its fingerprint; a mismatch prints its cascade | error until `--fix` | a statement edited without review changes the meaning of everything resting on it |
-| L-7 | on each place, the edges that count there form no cycle, read in the direction of dependence (a node depends on what it requires, on its satisfiers, and on the defenders of the threats obstructing it) | error | a circular argument proves nothing |
-| L-8 | every live node in the argument has an edge, unless listed in `meta.orphan_ok` with a reason or of a kind in `meta.orphan_exempt`; records and justifications are never asked | warning | an unlinked node is either noise or a dependency nobody recorded |
-| L-9 | anything taken as given carries `reviewed` and `watch`; past the date, a warning | error / warning | the world changes under an assumption without notice |
-| W0 | every edge joins kinds its relation allows; `satisfies` ends at a node whose support is `satisfier`; an edge's domain lies within its source's | error | a link the engine would not read is a false reassurance |
-| W1 | once axes are declared, every live node of a kind in `meta.domain_kinds` has a domain; the other kinds carry none | error | a node with no place is read everywhere, which is rarely what was meant |
-| W2 | if x requires y, y's domain covers every place of the edge's domain | error | a premise must hold wherever the claim relies on it |
-| W4 | every decision says what it satisfies or mitigates | error | a choice with no purpose cannot be weighed when it is challenged |
-| W5 | an assertion argued from its premises and declared validated (not `candidate`) has evidence or a check | count | validation without a check is an assertion twice |
-| W6 | evidence that something rests on names its `system` and requires an assumption, taken as given, that this system stands for its places | error | a figure measured on one system supports a claim about another only through an assumption that says so |
-| W7 | `meta.orphan_exempt` names kinds in the argument only, and a kind leaves once its nodes are linked | error / warning | a temporary exemption that never shrinks becomes permanent |
-| W10 | every live node has a known kind; an assertion a known support, any other kind none | error | the engine reads kind and support; an unknown one is silently ignored |
-| W11 | every live node's `where` resolves (§8); a `where` naming no document is a warning | error / warning | a cross-reference to a section that does not exist is easy to write and cheap to catch |
+| L-7 | on each place, the edges that count there form no cycle, read in the direction of dependence (a node depends on its premises, its satisfiers, the defenders of the threats against it, its backing and the evidence that contradicts it) | error | a circular argument proves nothing, and a node's falsity resting on itself decides nothing |
+| L-8 | every live node has an edge, unless listed in `meta.orphan_ok` with a reason or of a kind in `meta.orphan_exempt`; an `orphan_ok` entry that names no node or gives no reason is an error | warning / error | an unlinked node is either noise or a dependency nobody recorded |
+| L-9 | an assumption with `support: given` carries `reviewed` and `watch`; past the date, a warning | error / warning | the world changes under an assumption without notice |
+| W0 | every edge's family joins kinds `meta.families` allows (§5.1); an edge's domain lies within its source's | error | a link the method does not allow is a modelling mistake (§8), and the engine can only read it as the old format did |
+| W1 | once axes are declared, every live node but the objective has a domain; the objective carries none | error | a node with no place is read everywhere, which is rarely what was meant |
+| W2 | if X requires Y, Y's domain covers every place of the edge's domain | error | a premise must hold wherever the claim relies on it |
+| W4 | every decision satisfies or defends something | error | a choice with no purpose cannot be weighed when it is challenged |
+| W6 | evidence that backs or contradicts something names its `system` and requires a given assumption about the world that this system stands for its places | error | a figure measured on one system supports a claim about another only through an assumption that says so |
+| W7 | `meta.orphan_exempt` names kinds only, and a kind leaves once its nodes are linked | error / warning | a temporary exemption that never shrinks becomes permanent |
+| W10 | every live node has a known kind; an attribute it carries has a known value (`about`, `settleable`, `support`, `satisfier` only with `about: agent`; `source`; `missing`); no node carries another kind's attribute: error. An attribute the engine reads and the node lacks (`support` on an assumption, `missing` on an open): error. Another attribute the kind requires and the node lacks (as after a conversion: `settleable`, `source`, an `about` that could not be guessed): one count line | error / count | the engine reads kind and attributes, and an unknown value is silently ignored; a missing one is a question for a person, not a broken file |
+| W11 | every live node's `where` resolves (§13); a `where` naming no document is a warning | error / warning | a cross-reference to a section that does not exist is easy to write and cheap to catch |
+| W12 | a live decision requires nothing, unless excused in `meta.premise_ok: {ID: reason}` (an entry with no reason, or naming no node, or excusing nothing, is itself a warning) | warning | a choice with no stated premise rests on something nobody wrote |
+| W13 | a `contradicts` link counts on no place, or one piece of evidence both backs and contradicts one node | warning | such a link reads as a finding while the engine computes nothing from it |
+| W14 | an evidence record cannot be read: a `commit` that is not a quoted hex name, `paths` that are not a list of paths inside the repository, a `reviewed` that is not a date, a `watch` that is not a number of days (a well-formed commit the clone does not hold is counted as not checkable, never flagged) | warning | a record nobody can read cannot make its evidence stale, and staleness is the record's purpose |
+| W15 | a live requirement or goal serves nothing: it satisfies nothing, defends nothing, and nothing requires it; asked of a requirement where the profile has goals, of a goal where it has objectives | warning | a wanted thing that serves no end is either a missing link or something nobody wants |
+| W16 | a threat obstructs a node that is not a leaf: a goal, a node that requires a requirement or a goal, or one that something other than a decision satisfies (an assumption the node requires is a premise, not a refining part) | warning | the threat hits one of the refining parts, and aimed above them it hides which (§8) |
 
-The rule numbers are an index and are not consecutive. The lint exits non-zero on any error. *Run it in
-the commit hook and in CI: a graph without its checker is stale bookkeeping.*
+The lint prints the errors, then one count line per warning, then two lines of their own, then the tally.
+**The evidence line** counts the pieces of evidence that are stale, not checkable here, or record nothing
+(`--list stale`, `--list unchecked` and `--list unrecorded` name them); the stale and the unrecorded are added to the
+warning tally. **The engine's line** prints counts: the assertions that fail somewhere and how many of them evidence
+contradicts, the assertions not argued yet somewhere, the threats undefended somewhere and those defended only on
+credit; `why ID` says which and why. *What the graph argues is not a defect of its form, so the engine's line is
+never counted as a warning.*
 
-## 8. Resolving `where`
+The rule numbers are an index and are not consecutive. *Run the lint in the commit hook and in CI: a graph without
+its checker is stale bookkeeping.*
+
+## 13. Resolving `where`
 
 A `where` is one or more references separated by `;`. In each reference:
 
@@ -251,44 +491,134 @@ All of these forms are data in `meta.where_forms` (`section_mark`, `id`, `headin
 `folder_files`), with plain Markdown conventions as the default. *Projects cite their documents in their own ways;
 the resolver should follow the project, not the other way round.*
 
-## 9. Changing the graph in batches
+## 14. Changing the graph in batches
 
-A batch is a YAML file of operations on the graph file's lines (add a node or an edge, change a statement, a domain, a
-status, remove an edge, replace a text). `batch FILE` previews it on a copy: the lint's verdict, every node whose
-outcome changes on some place, the cascade of each node it touches, and the batch's **tier**, which is read from the
-operations and the outcomes, never declared:
+A batch is a YAML file of operations on the graph file's lines (add a node or an edge, change a statement, a domain,
+a status, remove an edge, replace a text). `batch FILE` previews it on a copy and prints the review the batch needs,
+read from the operations and the outcomes, never declared:
 
-- **A, additive**: only new nodes, none a decision, and edges that each touch a new node; no existing node changes
-  outcome on any place. *Nothing already argued can move, so it may be applied directly (`--apply --additive`
-  refuses anything else) and reported.*
-- **B, neutral links**: only new `verified-by`, `evidenced-by` or `awaits` edges between existing nodes, and no
-  outcome moves. *Harmless to the argument, but each says something about content, so they are confirmed together.*
-- **Everything else**: a changed statement, domain, kind, support or status; a removed edge; a retired node; a new
-  decision; any outcome that moves. *These can change what was decided, so each is reviewed on its own.*
+- **review A, additive**: only new nodes, none a decision, and edges that each touch a new node; no existing node
+  changes outcome on any place. *Nothing already argued can move, so it may be applied directly (`--apply
+  --additive` refuses anything else) and reported.*
+- **review B, neutral links**: only new `bounds` or `awaits` links between existing nodes, and no outcome moves.
+  *Harmless to the argument, but each says something about content, so they are confirmed together.*
+- **review C, each change alone**: everything else: a changed statement, domain, kind, attribute or status; a removed
+  edge; a retired node; a new decision; any outcome that moves. *These can change what was decided, so each is
+  reviewed on its own.*
 
-The preview also lists **review occasions**: nodes that newly hold on a place where some threat is undefended. *The
-engine shows the graph consistent there; only a review says whether the new support is enough.* After applying,
-`actual REV` prints the outcomes that changed against a git revision, in the preview's form, so the two can be
-compared.
+The preview prints, besides the lint's verdict, every node whose outcome changes on some place and the cascade of
+each node the batch touches:
 
-## 10. Profiles
+- **What each change leaves missing**: per operation, every link it removes (with its `why`), every link it leaves
+  pointing at a node it retires (a `requires` to a retired node still counts and leaves its source not argued yet),
+  the W12 nodes it touches (listed before, newly listed, or new), and the `reach` legs of each node it adds or
+  restates. *A dependency removed in passing is the one nobody reviews.*
+- **The sweep by ID**: every line in the documents and the node statements that names an ID whose outcome or
+  statement the batch changes, by exact ID, never by prefix (`REQ-1` is not `REQ-12`). *A restated outcome in prose
+  goes stale at the next change, and only a search by ID finds it.*
+- **Review owed**: a change that makes a premise newly hold names the nodes that rest on it but did not hold there
+  before; each is owed a review, since nothing was counted on it. **Review occasions**: nodes that newly hold on a
+  place where some threat is undefended. *The engine shows the graph consistent there; only a review says whether the
+  new support is enough.*
 
-- **lite**: kinds requirement, assumption, decision, threat; relations `requires`, `satisfies`, `mitigates`,
-  `obstructs`; no axes; families DEC, REQ, ASM, ATK. *Enough to record what is needed, what is assumed, what was
-  chosen, and what could go wrong.*
-- **full**: every kind and relation above, with evidence, checks, open questions, records and justifications.
+After applying, `actual REV` prints the outcomes that changed against a git revision, in the preview's form, so the
+two can be compared.
 
-Every kind, relation and family of lite is in full, with the same reading, so **a lite graph is valid under the
-full meta unchanged**; growing is a matter of replacing the `meta` block. Declaring axes later is a modelling step,
-not a migration: the nodes then say where they hold (W1).
+## 15. Converting a version 1 file
 
-## 11. What the graph holds, and what it does not
+`specgraph convert --graph PATH` writes the version 2 file (beside it as `NAME.v2.yml`, or at `--out PATH`, or over
+it with `--in-place`) and a short report of everything it could not map. *A conversion
+that drops what it cannot place silently loses the reasons the old file held.* Everything else maps without loss:
 
-The graph holds the design's dependencies: propositions whose change would make another proposition need
-re-arguing. A choice that nothing technical rests on (a name, a licence, how the work is organized) is a **record**:
-it keeps its ID, carries no domain, and nothing may rest on it (W0, W1). A record becomes an argued node when
-something comes to rest on it, and the reverse; either move is a change like any other.
+| Version 1 | Version 2 |
+| :--- | :--- |
+| `expectation` | `assumption`, `about: agent`, its support kept |
+| `assumption` | `assumption`, `about: world`, its support kept |
+| `check` | `evidence`, `source: test` |
+| `question` | `open`, `missing: argument` |
+| `justification`, `record` | out of the graph, listed in the report for the documents; a record that required assertions is flagged as a candidate milestone assertion (§16) |
+| `support` on any kind but an assumption | dropped: the kind fixes the base; a node whose old support differs from what its kind now fixes is listed, since its outcome may change; so is a goal that waited for a satisfier and requires sub-goals (version 2 argues it from them, so it may now hold), and a goal argued from premises whose links to sub-goals all carry their own domain (where none counts, version 2 asks it for a satisfier) |
+| status `superseded` | `retired` |
+| status `suspect` | dropped, the node listed |
+| status `open`, with `homed_by` | the node active, awaiting a new `open` whose `home` is the old `homed_by` |
+| `requires` | `needs-all` |
+| `satisfies` | `needs-one` |
+| `mitigates` | `attacks` (`defends`) |
+| `obstructs` | `attacks` (`obstructs`) |
+| `evidenced-by` (X to E) | `bounds`, reversed: E to X |
+| `verified-by` (X to a check) | `bounds` from the check's evidence to X; a link marked `planned: true` becomes an `open`, `missing: evidence`, that X awaits |
+| `awaits` | `needs-all` to the open |
+| `meta.version: 1`, `meta.relations` | `meta.version: 2`, `meta.families` |
 
-The graph is not a log of discussion. A question, a leaning or an example is not a decision; a decision is recorded
-once it is made, at the strength it was made with, and its source is checked first. *A graph that records more than
-was decided gives false authority to what was only said.*
+A link version 2 does not allow (a goal as a premise of a footing node, a requirement satisfying a requirement, a
+threat on a goal, a goal defending a threat, a threat or a piece of evidence awaiting a question) is kept in family
+form and read as version 1 read it, listed in the report, and reported by W0 until it is remodelled; §8 says what each
+such link usually means. An attribute version 1 never carried (`settleable`, `source`, an `about` that cannot be
+guessed) is left unset and counted on W10's line. *The converter can place a link; only a reader can say what a misplaced one meant,
+and dropping it would change outcomes nobody reviewed.*
+
+## 16. What the graph holds, and what it does not
+
+The graph holds the design's dependencies: propositions whose change would make another proposition need re-arguing.
+A choice that nothing technical rests on (a name, a licence, how the work is organized) stays in the documents. *A
+node nothing rests on adds a line to keep true and argues nothing.*
+
+A **milestone's or a gate's exit** is an assertion: a goal or a requirement that its exit criteria hold, which
+requires each condition, and awaits an `open` for each condition not met yet. *Then the milestone has an outcome, and
+a change below it reaches it through the cascade.* Whether it is passed is still the owner's ruling; the outcome is
+what the ruling reads.
+
+A question, a leaning or an example is not a decision; a decision is recorded once it is made, at the strength it was
+made with, and its source is checked first. *A graph that records more than was decided gives false authority to what
+was only said.*
+
+**Prose names the node; it does not restate its outcome.** A document writes the ID and points at `specgraph why ID`,
+never "REQ-04 now holds on PROD". *A copied outcome goes stale at the next change, and nothing warns.* A dated record
+may say what held on its date.
+
+## 17. General, and what a project configures
+
+**General and fixed**: the terms, the kinds and their attributes, the states, the four families and their effects,
+the contracts, the diagnostics, the checks. *If a project could change them, the graphs of two projects would read the
+same words differently, and the shared tools would break.*
+
+**Per project**, in `meta`: the places (no axes, one axis, or a grid), the prefixes, the watch intervals each node
+states, `meta.premise_ok` and `meta.orphan_ok` with their reasons, the `where` forms, and the **profile**, which may
+leave out rows of the general method but never add one.
+
+Two profiles are shipped:
+
+- **lite**: kinds requirement, decision, assumption, threat; families `needs-all`, `needs-one`, `attacks`; no axes;
+  prefixes `REQ`, `DEC`, `ASM`, `ATK`. *Enough to record what is needed, what is assumed, what was chosen, and what
+  could go wrong.*
+- **full**: every kind and family above.
+
+Every kind, family and prefix of lite is in full, with the same reading, so **a lite graph is valid under the full meta
+unchanged**; growing is a matter of replacing the `meta` block. Declaring axes later is a modelling step, not a
+migration: the nodes then say where they hold (W1).
+
+## Change note
+
+- 2026-12-07: rewritten for the graph file's format version 2 and the method it carries. Kinds: `expectation` merged
+  into `assumption` (`about: agent`), the former assumption is `about: world`, `check` is evidence with `source: test`,
+  `question` is `open`; justifications and records left the graph for the documents. `support` survives on
+  assumptions only, since every other kind's base is fixed by the kind. Links are stored by four families
+  (`needs-all`, `needs-one`, `bounds`, `attacks`) and their verbs derived, because a stored verb could disagree with
+  the kinds it joins; `bounds` is new, since evidence limits where a claim holds rather than supporting it; evidence
+  may contradict an assertion, which then fails, and stale evidence stops counting without falsifying; outside its
+  backing's reach an assertion is not argued yet. A threat whose defenders all fail now leaves its target not argued
+  yet, where it failed before, since only evidence shows a node false; a goal may be argued from sub-goals that are
+  all needed. Statuses `suspect`, `open` and `superseded` went: a failure is computed, a condition not met is an
+  `open` node, a withdrawn node is `retired`, with `retired_by`. Added: the terms (§3), the knowledge state and on
+  credit (§4.2), the contracts per kind (§7), the diagnostics (§8), `reach` and the history commands (§10), the batch preview's missing links,
+  sweep by ID and review owed (§14), the new checks W12 to W16 and the evidence line, light warnings (§12), the
+  conversion from version 1 (§15), and what is general and what a project configures (§17).
+- 2026-12-07, after the reviews of the version 2 build: stale evidence is read as absent (it neither bounds, nor
+  measures, nor contradicts), since otherwise a measurement that went stale left its claim worse off than none (§5.3);
+  a goal is argued from its sub-goals only on the places where a link to one counts (§6); a bridge carries only
+  evidence that stands on its own places (§5.2); evidence may await an open (§5.1); on credit is the knowledge state
+  *given*, and a defence is on credit only when every defender that holds is given (§3, §5.1). The rule that a
+  candidate decision becomes active only once evidence backs it is dropped: the method has no such rule, and a chosen
+  decision stands on being chosen. W5 is dropped (the lint has no such check); the rows of L-8, W10, W14, W15 and W16
+  and the lines after the table say what the lint checks and prints (§12). The read side refuses a version 1 file
+  (§10), and `convert` is written in its real form (§15).

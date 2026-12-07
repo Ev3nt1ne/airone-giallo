@@ -1,19 +1,36 @@
-"""The graph read as logic, place by place.
+"""The graph read as logic, place by place: the holding rule of the method.
 
-On each place an ASSERTION holds when everything it `requires` holds; if its support is `satisfier`, one of its
-satisfiers holds; every threat that `obstructs` it is defended; and it `awaits` no open question there. A THREAT is
-defended where it awaits no open question and one of its defenders (`mitigates`) holds. `requires` is AND,
-`satisfies` is OR: a satisfier, together with what its target requires, is enough for the target, as a defender is
-against its threat. An assertion that does not hold is NOT ARGUED YET when it would hold if every open question were
-answered, every assertion still without a satisfier satisfied, every threat still without a defender defended, and
-every required node absent from the place held; otherwise it FAILS. Both are least fixpoints, so an assertion
-supported only through itself fails. What holds is computed from the graph, never read from a status. Evidence
-stands where everything it requires holds; questions, checks, records and justifications carry no truth value.
+On one place, an ASSERTION X holds when
+    base(X)                                    a decision is chosen; an assumption taken as given or argued from its
+                                               premises stands on its own; an objective, a requirement, an assumption
+                                               with `support: satisfier`, and a goal hold through ONE satisfier
+                                               (`satisfies`) that holds; a goal with no satisfier at all is argued
+                                               from its required sub-goals on the places where such a link counts
+    every premise of X holds                   (`requires`)
+    every threat against X is defended         (`obstructs`; a threat is defended where one defender, `defends`, holds)
+    no evidence that stands contradicts X      (`contradicts`)
+    X awaits no open that misses an argument   (`awaits`; an open that misses evidence moves no outcome)
+    the place is within its backing's reach    (`backs`, when X is backed: the evidence's own places and those of the
+                                               assumptions taken as given that it requires, its bridge)
+An assertion that does not hold is NOT ARGUED YET when it would hold if every gap were filled: every open answered,
+every assertion still without a satisfier satisfied, every threat defended, every required node absent from the place
+held, every bound lifted; otherwise it FAILS. A threat never makes its target fail, and neither does a bound: only a
+failing premise, the loss of every satisfier, or evidence that contradicts it does. Both readings are least fixpoints,
+so an assertion supported only through itself fails; with contradictions, the pessimistic and optimistic passes
+alternate to a fixed point (the well-founded reading of negation).
+
+EVIDENCE stands where it awaits no open that misses an argument and everything it requires holds; STALE evidence (its
+record says the code it ran on changed, or its review is past its watch) is read as absent: it neither bounds, nor
+measures, nor contradicts, so a claim whose only evidence is stale reads as if it had none. A THREAT is undefended,
+defended, or defended ON CREDIT (every defender that holds there is taken as given). Each assertion's KNOWLEDGE on a
+place is computed: measured (backing that stands reaches it, and it awaits no open that misses evidence), given (an
+assumption taken as given, a decision), argued otherwise. What holds is computed from the graph, never read from a
+status.
 """
-from .places import DomainError, Grid
+from . import evidence as evidence_records
 from .graph_file import GONE
-
-DEFAULT_OUTSIDE = ["record", "justification"]   # kinds outside the argument: nothing rests on them
+from .places import DomainError, Grid
+from .schema import ASSERTIONS, verb
 
 
 def grid_of(meta):
@@ -33,26 +50,56 @@ def node_domains(nodes, grid, errors=None):
     return dom
 
 
+def edge_verb(byid, e):
+    """The verb an edge of the file reads as, or None (an end that is not a node, a family the method lacks)."""
+    a, b = byid.get(e.get("from")), byid.get(e.get("to"))
+    if a is None or b is None:
+        return None
+    return verb(e.get("family"), a.get("kind"), b.get("kind"))
+
+
 class Logic:
     """The places are every place of the grid. A node is present on a place its domain covers (a node without a
-    domain is present everywhere), and an edge counts there when its source is present, its domain (its own, else
-    its source's) covers the place and, but for `requires`, its target is present."""
+    domain is present everywhere), and a link counts there when its source is present, its domain (its own, else its
+    source's) covers the place and, but for `requires`, its target is present. A `contradicts` link counts only on its
+    own places where its target is present, and on the boundaries of such a cell (evidence from one cell says nothing
+    of the cell across a boundary from it)."""
 
-    def __init__(self, meta, nodes, edges, byid, grid, dom):
+    def __init__(self, meta, nodes, edges, byid, grid, dom, stale=None):
         self.byid, self.dom, self.grid = byid, dom, grid
-        self.assertion_kinds = set(meta.get("assertion_kinds", []))
         self.live = {n["id"] for n in nodes if n.get("status", "active") not in GONE}
-        self.edges = []
+        self.stale = dict(stale or {})
+        self.edges = []                      # (from, verb, to, domain it counts on, its own domain or None)
+        self.evidence_of, self.bridges = {}, {}   # assertion -> [(evidence, own domain)]; evidence -> [given assumption]
+        satisfied, sub_goals = set(), set()
         for e in edges:
+            v = edge_verb(byid, e)
+            if v is None:
+                continue
+            a, b = e["from"], e["to"]
             try:
-                d = grid.domain(e["domain"]) if e.get("domain") else dom.get(e["from"])
+                own = grid.domain(e["domain"]) if e.get("domain") else None
             except DomainError:
-                d = dom.get(e["from"])
-            self.edges.append((e["from"], e["type"], e["to"], d))
+                own = None
+            d = own if own is not None else dom.get(a)
+            self.edges.append((a, v, b, d, own))
+            if v == "satisfies":          # any satisfier written, even one retired since: the goal is not AND-refined
+                satisfied.add(b)
+            if v == "requires" and self.kind(a) == "goal" and self.kind(b) == "goal":
+                sub_goals.add(a)
+            if a in self.live and b in self.live:
+                if v == "backs" and self.kind(a) == "evidence" and self.is_assertion(b):
+                    self.evidence_of.setdefault(b, []).append((a, own))
+                elif v == "requires" and self.kind(a) == "evidence" and byid[b].get("support") == "given":
+                    self.bridges.setdefault(a, []).append(b)
+        # a goal that requires sub-goals and has no satisfier is argued from them (its base is true), on the places
+        # where one of those links counts (`refined_at`)
+        self.and_refined = sub_goals - satisfied
         self.elements = sorted(grid.places())
         self.cells = grid.everywhere()
-        self._at, self._state = {}, {}
+        self._at, self._state, self._contra = {}, {}, {}
 
+    # ---- the nodes ----------------------------------------------------------------------------------------------
     def covers(self, d, e):
         return self.grid.covers(d, e)
 
@@ -60,112 +107,259 @@ class Logic:
         return self.byid[nid].get("kind")
 
     def is_assertion(self, nid):
-        return self.kind(nid) in self.assertion_kinds
+        return self.kind(nid) in ASSERTIONS
 
-    def needs_satisfier(self, nid):
-        return self.byid[nid].get("support") == "satisfier"
+    def needs_satisfier(self, nid, e=None):
+        """Is the node's base one of its satisfiers (`needs-one`)? Fixed by its kind, and by `support` on an
+        assumption; a goal with no satisfier that requires sub-goals is refined into them on the places where one of
+        those links counts (on e; with no place, wherever one counts)."""
+        k = self.kind(nid)
+        if k in ("objective", "requirement"):
+            return True
+        if k == "goal":
+            return nid not in (self.and_refined if e is None else self.refined_at(e))
+        if k == "assumption":
+            return self.byid[nid].get("support") == "satisfier"
+        return False
+
+    def refined_at(self, e):
+        """The goals argued from their sub-goals at e: no satisfier written, and a `requires` to a goal counts there."""
+        req = self.links(e)[0]
+        return {n for n in self.and_refined if any(self.kind(r) == "goal" for r in req.get(n, []))}
 
     def present(self, nid, e):
         return nid in self.live and (nid not in self.dom or self.covers(self.dom[nid], e))
 
+    # ---- the links that count on a place ------------------------------------------------------------------------
     def at(self, e):
-        """The nodes present at e and the edges that count there, by relation."""
+        """The nodes present at e and the links that count there, by verb."""
         if e not in self._at:
             present = {n for n in self.live if self.present(n, e)}
             rel = {}
-            for frm, typ, to, d in self.edges:
-                if frm in present and (d is None or self.covers(d, e)) and (typ == "requires" or to in present):
-                    rel.setdefault(typ, []).append((frm, to))
+            for frm, v, to, d, _ in self.edges:
+                if v == "contradicts" and d is not None:
+                    own = {x for x in d if to not in self.dom or self.covers(self.dom[to], x)}
+                    if not self.covers(own, e) or (e in self.cells and e not in own):
+                        continue
+                if frm in present and (d is None or self.covers(d, e)) and (v == "requires" or to in present):
+                    rel.setdefault(v, []).append((frm, to))
             self._at[e] = (present, rel)
         return self._at[e]
 
     def links(self, e):
-        """(requires, satisfiers, waiting) at e."""
+        """(requires, satisfiers, waiting, unmeasured) at e: what each node requires; what satisfies each node; the
+        nodes that await an open missing an argument; those that await an open missing evidence."""
         _, rel = self.at(e)
         req, sat = {}, {}
         for frm, to in rel.get("requires", []):
             req.setdefault(frm, []).append(to)
         for frm, to in rel.get("satisfies", []):
             sat.setdefault(to, []).append(frm)
-        waiting = {frm for frm, _ in rel.get("awaits", [])}
-        return req, sat, waiting
+        waiting, unmeasured = set(), set()
+        for frm, to in rel.get("awaits", []):
+            (unmeasured if self.byid[to].get("missing") == "evidence" else waiting).add(frm)
+        return req, sat, waiting, unmeasured
 
     def threats(self, e):
         """(obstructs, defenders) at e: the threats against each node present there, and each threat's defenders."""
         _, rel = self.at(e)
-        obs, mit = {}, {}
+        obs, dfd = {}, {}
         for frm, to in rel.get("obstructs", []):
             obs.setdefault(to, []).append(frm)
-        for frm, to in rel.get("mitigates", []):
-            mit.setdefault(to, []).append(frm)
-        return obs, mit
+        for frm, to in rel.get("defends", []):
+            dfd.setdefault(to, []).append(frm)
+        return obs, dfd
 
-    def state(self, e, forced=frozenset()):
-        """(holds, not_argued) at e over the assertions present there, with the `forced` assertions made to fail and
-        the `forced` threats left undefended."""
+    def contradictions(self, e):
+        """{assertion: [evidence]}: the `contradicts` links that count at e; stale evidence contradicts nothing."""
+        _, rel = self.at(e)
+        con = {}
+        for frm, to in rel.get("contradicts", []):
+            if self.is_assertion(to) and frm not in self.stale:
+                con.setdefault(to, []).append(frm)
+        return con
+
+    def reaches(self, x, e, own=None):
+        """Does evidence x reach e: x, or an assumption taken as given that x requires (its bridge), is present at e,
+        within the link's own domain where it has one. Staleness is read by `bounded`."""
+        if own is not None and not self.covers(own, e):
+            return False
+        return self.present(x, e) or any(self.present(a, e) for a in self.bridges.get(x, []))
+
+    def bounded(self, e, dropped=frozenset()):
+        """{assertion: [its evidence]} for the assertions present at e that are backed and that none of their
+        backing reaches while it counts (not in `dropped`, which --what-if uses for changed evidence). Stale evidence
+        is read as absent: a claim whose only backing is stale is not bounded."""
+        out = {}
+        for n, xs in self.evidence_of.items():
+            xs = [(x, own) for x, own in xs if x not in self.stale]
+            if xs and self.present(n, e) and not any(x not in dropped and self.reaches(x, e, own) for x, own in xs):
+                out[n] = sorted({x for x, _ in xs})
+        return out
+
+    # ---- the holding rule ---------------------------------------------------------------------------------------
+    def solve(self, e, forced=frozenset(), unbounded=False):
+        """(holds, possible, sure, maybe) at e, with the `forced` assertions made to fail, the `forced` threats left
+        undefended and the `forced` evidence made not to stand and to stop counting. `possible` is what holds or is
+        not argued yet; `sure` maps each assertion to the contradicting evidence that stands there, `maybe` to the
+        contradicting evidence that would stand were every gap filled.
+
+        A contradicted assertion cannot hold where contradicting evidence might stand, and cannot even be possible
+        where some stands. Whether evidence stands depends on what it requires, which may depend on other
+        contradictions, so the passes alternate: `holds` with every assertion blocked that the last `possible` might
+        contradict, `possible` with every one blocked that the last `holds` surely contradicts; `holds` only grows and
+        `possible` only shrinks, so the rounds end. With no contradiction counting at e it is one round. A bounded
+        assertion is kept out of the pessimistic pass only (at best not argued yet); `unbounded` reads the graph as if
+        evidence bounded nothing."""
         present, _ = self.at(e)
-        req, sat, waiting = self.links(e)
-        obs, mit = self.threats(e)
+        req, sat, waiting, _ = self.links(e)
+        obs, dfd = self.threats(e)
+        con = self.contradictions(e)
         assertions = {n for n in present if self.is_assertion(n)}
+        bound = frozenset() if unbounded else frozenset(self.bounded(e, forced))
+        refined = self.refined_at(e)
 
-        def defended(x, h, optimistic):
-            if x in forced:
-                return False
-            if x in waiting:
-                return optimistic
-            ds = mit.get(x, [])
-            return any(d in h for d in ds) or (optimistic and not ds)
+        def needs_satisfier(n):
+            return n not in refined if self.kind(n) == "goal" else self.needs_satisfier(n)
 
-        def fix(optimistic):
+        def defended(x, h):
+            return x not in forced and x not in waiting and any(d in h for d in dfd.get(x, []))
+
+        def fix(optimistic, blocked):
             h = set()
             changed = True
             while changed:
                 changed = False
-                for n in assertions - h - forced:
+                for n in assertions - h - forced - blocked:
                     if n in waiting and not optimistic:
                         continue
                     if not all(r in h or (optimistic and r not in present) for r in req.get(n, [])):
                         continue
-                    if self.needs_satisfier(n) and not (any(s in h for s in sat.get(n, []))
-                                                         or (optimistic and not sat.get(n))):
+                    if needs_satisfier(n) and not (any(s in h for s in sat.get(n, []))
+                                                    or (optimistic and not sat.get(n))):
                         continue
-                    if not all(defended(x, h, optimistic) for x in obs.get(n, [])):
+                    # a threat withholds support, never refutes: it is read in the pessimistic pass only
+                    if not optimistic and not all(defended(x, h) for x in obs.get(n, [])):
                         continue
                     h.add(n)
                     changed = True
             return h
-        holds = fix(False)
-        return holds, fix(True) - holds
+
+        def standing(h, optimistic):
+            return {n: [x for x in xs if x not in forced and (optimistic or x not in waiting)
+                        and all(r in h or (optimistic and r not in present) for r in req.get(x, []))]
+                    for n, xs in con.items()}
+
+        if not con:
+            return fix(False, bound), fix(True, frozenset()), {}, {}
+        holds = set()
+        while True:
+            sure = standing(holds, False)
+            possible = fix(True, {n for n, xs in sure.items() if xs})
+            maybe = standing(possible, True)
+            new = fix(False, {n for n, xs in maybe.items() if xs} | bound)
+            if new == holds:
+                break
+            holds = new
+        return holds, possible, {n: xs for n, xs in sure.items() if xs}, {n: xs for n, xs in maybe.items() if xs}
+
+    def state(self, e, forced=frozenset()):
+        """(holds, not argued yet) at e over the assertions present there."""
+        holds, possible, _, _ = self.solve(e, forced)
+        return holds, possible - holds
 
     def _states(self, e):
         if e not in self._state:
-            self._state[e] = self.state(e)
+            h, p, sure, maybe = self.solve(e)
+            self._state[e] = (h, p - h)
+            self._contra[e] = (sure, maybe)
         return self._state[e]
 
+    def contradicted(self, nid, e):
+        """(sure, maybe) for an assertion at e: the contradicting evidence that stands there, and the contradicting
+        evidence whose standing is not argued yet there."""
+        self._states(e)
+        sure, maybe = self._contra[e]
+        s = sorted(sure.get(nid, []))
+        return s, sorted(x for x in maybe.get(nid, []) if x not in s)
+
+    # ---- what the engine says of one node on one place ----------------------------------------------------------
+    def standing_of(self, x, e):
+        """Evidence on a place where it is present: 'stale', 'stands' or 'does not stand'."""
+        if x in self.stale:
+            return "stale"
+        h, _ = self._states(e)
+        req, _, waiting, _ = self.links(e)
+        return "stands" if x not in waiting and all(r in h for r in req.get(x, [])) else "does not stand"
+
     def outcome(self, nid, e):
-        """On e: an assertion 'holds', is 'not argued yet' or 'fails'; a threat is 'defended' or 'undefended';
-        evidence 'stands' or 'does not stand'; None for the other kinds, and where the node is not present."""
+        """On e: an assertion 'holds', is 'not argued yet' or 'fails'; a threat is 'defended', 'defended on credit'
+        or 'undefended'; evidence 'stands', 'does not stand' or is 'stale'; None for an open, and where the node is
+        not present."""
         if not self.present(nid, e):
             return None
-        h, u = self._states(e)
         if self.is_assertion(nid):
+            h, u = self._states(e)
             return "holds" if nid in h else "not argued yet" if nid in u else "fails"
         k = self.kind(nid)
         if k == "threat":
-            return "defended" if self.defence(nid, e)[0] else "undefended"
+            held, _ = self.defence(nid, e)
+            if not held:
+                return "undefended"
+            return "defended on credit" if all(self.knowledge(d, e) == "given" for d in held) else "defended"
         if k == "evidence":
-            req, _, _ = self.links(e)
-            return "stands" if all(r in h for r in req.get(nid, [])) else "does not stand"
+            return self.standing_of(nid, e)
         return None
+
+    def backing_stands(self, x, own, e):
+        """Does evidence x, which backs a node, stand at e and reach it: not stale; within reach; standing where it
+        is present, or, where only its bridge is, the bridge holding there and the evidence standing on every place
+        of its own (a bridge carries a result; it never makes evidence that stands nowhere count)."""
+        if x in self.stale or not self.reaches(x, e, own):
+            return False
+        if self.present(x, e):
+            return self.standing_of(x, e) == "stands"
+        return self.stands_wherever_present(x) and \
+            any(self.present(a, e) and self.outcome(a, e) == "holds" for a in self.bridges.get(x, []))
+
+    def stands_wherever_present(self, x):
+        """Does evidence x stand on every place it is present, and is it present on one at least?"""
+        own = [p for p in self.elements if self.present(x, p)]
+        return bool(own) and all(self.standing_of(x, p) == "stands" for p in own)
+
+    def knowledge(self, nid, e):
+        """How an assertion is known at e: 'measured', 'given' or 'argued'; None where it is absent or not an
+        assertion."""
+        if not self.present(nid, e) or not self.is_assertion(nid):
+            return None
+        _, _, _, unmeasured = self.links(e)
+        if nid not in unmeasured and any(self.backing_stands(x, own, e) for x, own in self.evidence_of.get(nid, [])):
+            return "measured"
+        n = self.byid[nid]
+        if n.get("kind") == "decision" or (n.get("kind") == "assumption" and n.get("support") == "given"):
+            return "given"
+        return "argued"
 
     def why_not(self, nid, e):
         """What keeps an assertion from holding at e, one phrase each; empty where it holds or is absent."""
         if not self.is_assertion(nid) or self.outcome(nid, e) in (None, "holds"):
             return []
-        req, sat, waiting = self.links(e)
+        req, sat, waiting, _ = self.links(e)
         out = []
+        sure, maybe = self.contradicted(nid, e)
+        if sure:
+            out.append(f"contradicted by {', '.join(sure)}")
+        for x in maybe:
+            why = "it awaits an open here" if x in waiting \
+                else "what it requires is not argued yet here"
+            out.append(f"contradicted by {x} if it stands ({why})")
+        bound = self.bounded(e).get(nid)
+        if bound:
+            out.append("beyond its evidence here: " + "; ".join(
+                f"{x} does not reach this place, nor does an assumption it requires" for x in bound))
         if nid in waiting:
-            qs = sorted(to for frm, to in self.at(e)[1].get("awaits", []) if frm == nid)
+            qs = sorted(to for frm, to in self.at(e)[1].get("awaits", [])
+                        if frm == nid and self.byid[to].get("missing") != "evidence")
             out.append(f"awaits {', '.join(qs)}")
         for r in req.get(nid, []):
             o = self.outcome(r, e)
@@ -175,76 +369,83 @@ class Logic:
             out.append(f"requires {r}, not stated for this place")
         for r in self.required_gone(nid, e):
             out.append(f"requires {r}, which is {self.byid[r].get('status')}")
-        if self.needs_satisfier(nid):
+        if self.needs_satisfier(nid, e):
             s = sat.get(nid, [])
             if not s:
                 out.append("no satisfier yet")
             elif not any(self.outcome(x, e) == "holds" for x in s):
                 out.append("no satisfier holds (" + ", ".join(f"{x} {self.outcome(x, e)}" for x in sorted(s)) + ")")
-        obs, mit = self.threats(e)
+        obs, dfd = self.threats(e)
         for x in sorted(obs.get(nid, [])):
             held, other = self.defence(x, e)
             if not held:
                 if x in waiting:
-                    out.append(f"obstructed by {x}, whose defence awaits an open question")
-                elif not mit.get(x):
+                    out.append(f"obstructed by {x}, whose defence awaits an open")
+                elif not dfd.get(x):
                     out.append(f"obstructed by {x}, no defender yet")
                 else:
                     out.append(f"obstructed by {x}, no defender holds ({', '.join(other)})")
         return out
 
     def required_absent(self, nid, e):
-        """What nid requires that is not stated for e (the edge counts there, its target is absent)."""
-        out = []
-        for frm, typ, to, d in self.edges:
-            if frm == nid and typ == "requires" and self.present(nid, e) and (d is None or self.covers(d, e)) \
-                    and not self.present(to, e) and to in self.live:
-                out.append(to)
-        return out
+        """What nid requires that is not stated for e (the link counts there, its target is absent)."""
+        return [to for frm, v, to, d, _ in self.edges
+                if frm == nid and v == "requires" and self.present(nid, e) and (d is None or self.covers(d, e))
+                and not self.present(to, e) and to in self.live]
 
     def required_gone(self, nid, e):
-        """What nid requires at e that is retired or superseded: never read as logic, so never held."""
-        return [to for frm, typ, to, d in self.edges
-                if frm == nid and typ == "requires" and self.present(nid, e) and (d is None or self.covers(d, e))
+        """What nid requires at e that is retired: never read as logic, so never held."""
+        return [to for frm, v, to, d, _ in self.edges
+                if frm == nid and v == "requires" and self.present(nid, e) and (d is None or self.covers(d, e))
                 and to in self.byid and to not in self.live]
 
     def defence(self, nid, e):
         """(defenders that hold at e, the other defenders there with their outcome) for a threat; none hold where
-        the threat awaits an open question."""
+        the threat awaits an open."""
         _, rel = self.at(e)
-        _, _, waiting = self.links(e)
-        ds = sorted(frm for frm, to in rel.get("mitigates", []) if to == nid)
+        _, _, waiting, _ = self.links(e)
+        ds = sorted(frm for frm, to in rel.get("defends", []) if to == nid)
         h, _ = self._states(e)
         held = [] if nid in waiting else [d for d in ds if d in h]
         return held, [f"{d} {self.outcome(d, e)}" for d in ds if d not in held]
 
+    # ---- the cascade --------------------------------------------------------------------------------------------
     def what_if(self, starts, elements=None):
         """What changing `starts` does, per place. An assertion is made to fail; a threat's defence is set aside;
-        for a question, evidence or a check, what rests on it is flagged. Returns {section: {node: {reason:
-        places}}} with the sections fails, warned, flagged, before (reached, but not holding there before the
-        change) and start (where a start node itself did not hold, or a threat was undefended)."""
-        found = {k: {} for k in ("fails", "warned", "flagged", "before", "start")}
+        evidence is made not to stand and stops counting (what it contradicts is freed of it, what it alone reaches
+        falls to not argued yet, what else rests on it is flagged); for an open, what awaits it is flagged. Returns
+        {section: {node: {reason: places}}} with the sections fails (stop holding), warned (still hold on fewer legs),
+        flagged, lifted (come to hold, or to be not argued yet, where they did not), before (reached, but not holding
+        there before the change) and start (where a start node itself did not hold, or a threat was undefended)."""
+        found = {k: {} for k in ("fails", "warned", "flagged", "lifted", "before", "start")}
 
         def put(section, nid, reason, e):
             found[section].setdefault(nid, {}).setdefault(reason, set()).add(e)
+
+        rank = {"fails": 0, "not argued yet": 1, "holds": 2}
+
+        def read(n, h, u):
+            return "holds" if n in h else "not argued yet" if n in u else "fails"
 
         for e in elements or self.elements:
             present, rel = self.at(e)
             s = {n for n in starts if n in present}
             if not s:
                 continue
-            forced = frozenset(n for n in s if self.is_assertion(n) or self.kind(n) == "threat")
-            h0, u0 = self.state(e)
-            h1, u1 = self.state(e, forced)
-            req, sat, waiting = self.links(e)
-            obs, mit = self.threats(e)
+            forced = frozenset(n for n in s if self.is_assertion(n) or self.kind(n) in ("threat", "evidence"))
+            h0, p0, sure0, maybe0 = self.solve(e)
+            h1, p1, sure1, maybe1 = self.solve(e, forced)
+            bounded0, bounded1 = self.bounded(e), self.bounded(e, forced)
+            u0, u1 = p0 - h0, p1 - h1
+            req, sat, waiting, _ = self.links(e)
+            obs, dfd = self.threats(e)
             lost = (h0 - h1) | (forced & h0)
 
             def defended_in(x, h):
-                return x not in forced and x not in waiting and any(d in h for d in mit.get(x, []))
+                return x not in forced and x not in waiting and any(d in h for d in dfd.get(x, []))
 
             def defended_before(x):
-                return x not in waiting and any(d in h0 for d in mit.get(x, []))
+                return x not in waiting and any(d in h0 for d in dfd.get(x, []))
 
             for n in sorted(s):
                 if self.is_assertion(n) and n not in h0:
@@ -260,7 +461,7 @@ class Logic:
             for target, xs in obs.items():
                 for x in xs:
                     deps.setdefault(x, set()).add(target)
-                    for d in mit.get(x, []):
+                    for d in dfd.get(x, []):
                         deps.setdefault(d, set()).add(target)
             reached, todo = set(), list(forced)
             while todo:
@@ -279,9 +480,16 @@ class Logic:
                 elif bared:
                     x = bared[0]
                     why = "its defence set aside" if x in forced else \
-                        f"defender {', '.join(sorted(d for d in mit.get(x, []) if d in lost))} lost"
+                        f"defender {', '.join(sorted(d for d in dfd.get(x, []) if d in lost))} lost"
                     put("fails", n, f"obstructed by {x}: {why}"
-                                    + ("; left, not argued yet" if any(d in u1 for d in mit.get(x, [])) else ""), e)
+                                    + ("; left, not argued yet" if any(d in u1 for d in dfd.get(x, [])) else ""), e)
+                elif set(maybe1.get(n, [])) - set(maybe0.get(n, [])):
+                    xs = sorted(set(maybe1[n]) - set(maybe0.get(n, [])))
+                    put("fails", n, f"contradicted by {', '.join(xs)}, which "
+                                    + ("stands now" if set(xs) & set(sure1.get(n, [])) else "may stand now"), e)
+                elif n in bounded1 and n not in bounded0:
+                    put("fails", n, f"its evidence {', '.join(sorted(set(bounded1[n]) & forced))} changed: beyond "
+                                    f"what its other evidence reaches (now not argued yet)", e)
                 elif n in u1:
                     put("fails", n, "no satisfier holds; what is left is not argued yet", e)
                 else:
@@ -290,12 +498,23 @@ class Logic:
             for n in sorted(reached - s - (h0 - h1)):
                 if self.is_assertion(n) and n not in h0:
                     put("before", n, "fails there already" if n not in u0 else "not argued yet there", e)
+            if rel.get("contradicts"):
+                # a contradiction that comes to stand fails what was not argued yet, through a node the change freed,
+                # which the walk above never crosses: such a node is found by its outcome
+                for n in sorted((u0 - p1) - s - reached):
+                    xs = sorted(set(maybe1.get(n, [])) - set(maybe0.get(n, [])))
+                    if xs:
+                        put("fails", n, f"contradicted by {', '.join(xs)}, which "
+                                        + ("stands now" if set(xs) & set(sure1.get(n, [])) else "may stand now")
+                                        + " (not argued yet before)", e)
+                    else:
+                        put("before", n, "not argued yet there", e)
             for n in sorted(h1 - forced):
                 legs = [x for x in sat.get(n, []) if x in lost]
                 if legs:
                     kept = sorted(x for x in sat[n] if x in h1)
                     put("warned", n, f"satisfier {', '.join(legs)} lost (others remain: {', '.join(kept)})", e)
-            for t, ds in sorted(mit.items()):
+            for t, ds in sorted(dfd.items()):
                 legs = [d for d in ds if d in lost]
                 if legs and t not in forced and t not in waiting:
                     kept = sorted(d for d in ds if d in h1)
@@ -310,27 +529,48 @@ class Logic:
             for frm, to in rel.get("requires", []):
                 if frm in sunk and to in lost:
                     put("flagged", frm, f"rests on {to}, lost", e)
-            for kind_, word in (("evidenced-by", "evidence"), ("verified-by", "check")):
-                for frm, to in rel.get(kind_, []):
-                    if (to in changed or to in sunk) and frm not in forced and (frm in h1 or frm in u0):
-                        put("flagged", frm, f"{word} {to} lost", e)
+            for x, n in rel.get("backs", []):
+                if (x in changed or x in sunk) and n not in forced and (n in h1 or n in u0):
+                    put("flagged", n, f"evidence {x} lost", e)
             for frm, to in rel.get("awaits", []):
-                if to in s and frm not in forced:
+                # changed evidence is in `forced` only so that it stops standing; it is still flagged for its open
+                if to in s and (frm not in forced or self.kind(frm) == "evidence"):
                     put("flagged", frm, f"awaits {to}, which changed: re-review", e)
+            # a change can free an assertion: evidence that contradicted it stops standing, or what it rests on is
+            # freed. Nothing fails through this; it is listed for the re-review the change owes
+            lifted = set()
+            for n in sorted((p1 - forced) - h0):
+                o0, o1 = read(n, h0, u0), read(n, h1, u1)
+                if rank[o1] <= rank[o0]:
+                    continue
+                lifted.add(n)
+                gone = sorted((set(sure0.get(n, [])) - set(sure1.get(n, [])))
+                              | (set(maybe0.get(n, [])) - set(maybe1.get(n, []))))
+                put("lifted", n, f"{o0} -> {o1}: " + (f"contradiction by {', '.join(gone)} lifted" if gone
+                                                     else "rests on what the change lifted"), e)
+            for frm, to in rel.get("contradicts", []):
+                stopped = frm in sure0.get(to, []) and frm not in sure1.get(to, [])
+                if (frm in s or stopped) and to not in lifted and to not in forced:
+                    put("flagged", to, f"contradicted by {frm}, which "
+                                       + ("changed" if frm in s else "no longer stands") + ": re-review", e)
         return found
 
 
 def build_indexes(nodes, edges):
+    """(byid, out, inc): each node by its ID; each node's outgoing (family, to) and incoming (family, from) links."""
     byid = {n["id"]: n for n in nodes}
     out, inc = {}, {}
     for e in edges:
-        out.setdefault(e["from"], []).append((e["type"], e["to"]))
-        inc.setdefault(e["to"], []).append((e["type"], e["from"]))
+        out.setdefault(e["from"], []).append((e.get("family"), e["to"]))
+        inc.setdefault(e["to"], []).append((e.get("family"), e["from"]))
     return byid, out, inc
 
 
-def read_as_logic(meta, nodes, edges):
-    """The Logic of a graph file, for tools that only read it; the schema's findings are dropped."""
+def read_as_logic(meta, nodes, edges, root=None, today=None, rev=None):
+    """The Logic of a graph file, for tools that only read it; the schema's findings are dropped. Evidence is judged
+    stale against the repository holding `root` (None: run records are not checkable) at `rev` (None: the working
+    tree), on `today` (default: the date today)."""
     byid, _, _ = build_indexes(nodes, edges)
     grid = grid_of(meta)
-    return Logic(meta, nodes, edges, byid, grid, node_domains(nodes, grid))
+    stale = evidence_records.records(nodes, root, today, rev)["stale"]
+    return Logic(meta, nodes, edges, byid, grid, node_domains(nodes, grid), stale)

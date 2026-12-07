@@ -1,0 +1,956 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<!-- Written by `specgraph page` from the graph file and the engine's reading of it. Self-contained: no network. -->
+<style>
+  :root {
+    --ink: #14161b; --muted: #474b54; --faint: #6b6f78; --line: #d8d5cc; --bg: #f1efe7; --panel: #ffffff;
+    --accent: #1f63c6; --hatch: repeating-linear-gradient(45deg, #fff 0 4px, #e2ddcf 4px 7px);
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font: 13px/1.4 var(--font); color: var(--ink); background: var(--bg); }
+  header { display: flex; align-items: baseline; gap: 14px; padding: 7px 12px; background: var(--ink); color: #fff; flex-wrap: wrap; }
+  header h1 { font-size: 15px; margin: 0; font-weight: 700; }
+  header .sum { font-size: 12px; color: #c9ccd1; }
+  #app { display: grid; grid-template-columns: 280px 1fr 390px; height: calc(100% - 36px); }
+  aside, #detail { overflow: auto; background: var(--panel); padding: 10px; }
+  aside { border-right: 1px solid var(--line); }
+  #detail { border-left: 1px solid var(--line); }
+  main { display: flex; flex-direction: column; min-width: 0; }
+  .tabs { display: flex; gap: 2px; padding: 6px 8px 0; border-bottom: 1px solid var(--line); align-items: flex-end; }
+  .tabs button { border: 1px solid var(--line); border-bottom: 0; background: #e7e4da; padding: 5px 14px; border-radius: 6px 6px 0 0; cursor: pointer; font: inherit; }
+  .tabs button.on { background: var(--panel); font-weight: 700; }
+  .tabs .hint { margin-left: 10px; color: var(--muted); font-size: 12px; padding: 0 6px 6px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #view { flex: 1; position: relative; background: var(--panel); overflow: hidden; }
+  #view > svg { width: 100%; height: 100%; display: block; cursor: grab; user-select: none; }
+  #view > svg.drag { cursor: grabbing; }
+  .toolbar { position: absolute; top: 8px; left: 8px; display: flex; gap: 6px; z-index: 2; align-items: center; background: rgba(255,255,255,.94); padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; }
+  .toolbar button, .toolbar select { font: inherit; padding: 1px 8px; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); margin: 14px 0 5px; font-family: var(--mono); }
+  h2:first-child { margin-top: 0; }
+  h2 .small { text-transform: none; letter-spacing: 0; font-family: var(--font); }
+  input[type=search] { width: 100%; padding: 6px 8px; font: inherit; border: 1px solid var(--line); border-radius: 6px; }
+  select { font: inherit; }
+  .checks label { display: flex; align-items: center; gap: 6px; padding: 1px 0; cursor: pointer; }
+  .checks label .n { margin-left: auto; color: var(--faint); font-size: 11px; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .small { font-size: 11px; color: var(--faint); }
+  .linkish { color: var(--accent); cursor: pointer; text-decoration: underline; background: none; border: 0; padding: 0; font: inherit; }
+  .item { display: flex; gap: 6px; align-items: center; padding: 3px 4px; border-radius: 4px; cursor: pointer; }
+  .item:hover, .ref:hover { background: #f4f1e8; }
+  .item.sel { background: #e6eefa; }
+  .id { font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+  .item .st { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pill { display: inline-block; padding: 0 7px; border-radius: 9px; font: 600 10.5px/16px var(--mono); border: 1.5px solid; white-space: nowrap; }
+  .pill.mini { padding: 0 4px; min-width: 18px; text-align: center; }
+  .kindchip { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; white-space: nowrap; }
+  .tip { position: fixed; pointer-events: none; background: var(--ink); color: #fff; padding: 6px 8px; border-radius: 6px; max-width: 440px; font-size: 12px; z-index: 10; display: none; }
+  .tip b { font-family: var(--mono); }
+  #detail .nid { font-family: var(--mono); font-size: 18px; font-weight: 700; }
+  #detail .stmt { font-size: 14px; margin: 8px 0; padding: 8px; background: #f7f6f2; border-left: 3px solid var(--line); }
+  table.kv { border-collapse: collapse; font-size: 12px; }
+  table.kv td { padding: 1px 8px 1px 0; vertical-align: top; }
+  table.kv td:first-child { color: var(--faint); white-space: nowrap; }
+  .rel { margin: 7px 0 2px; font-weight: 600; font-size: 12px; display: flex; align-items: center; gap: 6px; }
+  .ref { display: flex; gap: 6px; align-items: baseline; padding: 2px 0 2px 6px; cursor: pointer; }
+  .ref .st { font-size: 11px; color: var(--muted); }
+  .ref .why { font-size: 11px; color: var(--muted); font-style: italic; }
+  .reasons { font-size: 12px; margin: 4px 0; padding-left: 16px; }
+  .reasons li { margin: 3px 0; }
+  .pgrid { display: grid; gap: 3px; margin: 4px 0; align-items: stretch; }
+  .pgrid .h { font-size: 10px; color: var(--faint); display: flex; align-items: center; justify-content: center; text-align: center; font-family: var(--mono); }
+  .pgrid .slot { display: flex; flex-direction: column; gap: 2px; }
+  .pgrid .c { border: 1.5px solid #c9ccd1; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 11px; cursor: pointer; min-height: 20px; flex: 1; background: #fff; }
+  .pgrid .c.bnd { border-style: dashed; }
+  .pgrid .c.on { outline: 3px solid var(--accent); outline-offset: 1px; }
+  .pgrid .c.none { cursor: default; background: #f7f6f2; border-color: #ebe8df; }
+  .big .c { min-height: 64px; flex-direction: column; font-size: 12px; padding: 4px; }
+  .big .c.bnd { min-height: 40px; }
+  .big .h { font-size: 11px; font-weight: 700; }
+  .big .c .pl { font-family: var(--mono); font-size: 10px; color: var(--faint); }
+  .cnt span { margin: 0 3px; white-space: nowrap; }
+  #places { padding: 14px; overflow: auto; height: 100%; }
+  #places details { margin: 6px 0; }
+  #places summary { cursor: pointer; font-weight: 600; }
+  .empty-note { color: var(--faint); padding: 20px; }
+  svg text { font-family: var(--font); }
+  svg .nid { font-family: var(--mono); font-size: 10px; }
+  svg .cid { font-family: var(--mono); font-size: 11px; font-weight: 700; }
+  svg .lbl { font-size: 10px; font-style: italic; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+  svg .colhead { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .08em; paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
+  svg .colsub { font-size: 10px; fill: #6b6f78; }
+  svg .pilltext { font-family: var(--mono); font-size: 9.5px; font-weight: 600; }
+  .kbd { font-family: var(--mono); background: #f1efe7; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; font-size: 11px; }
+  .legend { margin: 6px 0 10px; }
+  .legend .band { font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: .08em; color: var(--faint); margin: 8px 0 3px; }
+  .legend .li { display: flex; align-items: center; gap: 6px; margin: 2px 0; font-size: 12px; }
+  .legend .li .n { color: var(--faint); font-size: 11px; font-family: var(--mono); }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <span class="sum" id="sum"></span>
+</header>
+<div id="app">
+  <aside>
+    <h2>Search</h2>
+    <input type="search" id="q" placeholder="ID or words; Enter opens the first (/ to focus)">
+    <h2>Place <span class="small" id="axesNote"></span></h2>
+    <select id="place" style="width:100%"></select>
+    <div class="small" id="placeNote"></div>
+    <h2>Shown</h2>
+    <div class="checks">
+      <label><input type="checkbox" id="hood"> Map: only the selected node's neighbourhood</label>
+      <label><input type="checkbox" id="retired"> retired nodes</label>
+    </div>
+    <h2>State</h2>
+    <div class="checks" id="fState"></div>
+    <h2>Knowledge <span class="small">(assertions)</span></h2>
+    <div class="checks" id="fKnow"></div>
+    <h2>Kind</h2>
+    <div class="row small"><button class="linkish" data-all="fKind">all</button><button class="linkish" data-none="fKind">none</button></div>
+    <div class="checks" id="fKind"></div>
+    <h2>Links</h2>
+    <div class="checks" id="fFam"></div>
+    <h2>Nodes <span class="small" id="count"></span></h2>
+    <div id="list"></div>
+  </aside>
+  <main>
+    <div class="tabs">
+      <button data-view="map">Map</button>
+      <button data-view="focus">Focus</button>
+      <button data-view="places">Places</button>
+      <span class="hint" id="hint"></span>
+    </div>
+    <div id="view"></div>
+  </main>
+  <section id="detail"></section>
+</div>
+<div class="tip" id="tip"></div>
+<!-- the line ends of the legend figure and the hatch of "on credit", defined once for every drawing on the page -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fff"/><rect width="3" height="7" fill="#e2ddcf"/></pattern>
+  <marker id="m-all" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#14161b"/></marker>
+  <marker id="m-one" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M1 1 L9 5 L1 9 Z" fill="#fff" stroke="#0e7c86" stroke-width="1.5" stroke-linejoin="round"/></marker>
+  <marker id="m-bnd" viewBox="0 0 6 14" refX="5.5" refY="7" markerUnits="userSpaceOnUse" markerWidth="6" markerHeight="14" orient="auto"><path d="M0.5 1 H5 V13 H0.5" fill="none" stroke="#c06a00" stroke-width="1.8"/></marker>
+  <marker id="m-att" viewBox="0 0 10 14" refX="9" refY="7" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="13" orient="auto"><path d="M8 0 V14" stroke="#a3133a" stroke-width="3.2"/></marker>
+  <marker id="m-crack" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto"><path d="M2 1 L9 5 L2 9" fill="none" stroke="#a3133a" stroke-width="2"/></marker>
+  <marker id="m-grey" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#9a9ca2"/></marker>
+</defs></svg>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+
+// ---------- presentation: the documentation's figures' visual language (graph/docs/method/figures) ----------
+const CFG = {
+  // left to right as the design refines: what is wanted, what defeats it, what is chosen against it, what that
+  // rests on, what measures it, and what is still missing
+  kindOrder: ["objective", "goal", "requirement", "threat", "decision", "assumption", "evidence", "open"],
+  mapMinRows: 8,             // the fewest rows a map column may wrap to (the rows are derived from the view's shape)
+  charW: 6.3, boxPad: 26,    // a map box fits its column's longest ID: 6.3 px a character of 10 px monospace, the icon, padding
+  boxH: 18, rowGap: 6, subGap: 8, colGap: 70,
+  sweeps: 8,                 // barycentre passes, each ordering a column by its neighbours' heights (fewer crossings)
+  depth: 1,                  // steps out from the selected node, in the neighbourhood and the focus
+  focusCap: 40,              // cards a focus column draws before "+N more"
+  cardW: 250, cardH: 74, cardColGap: 120, cardRowGap: 12,
+};
+// a kind's colour is its family's (ends, ours, not ours, what changes truth, the gap marker); its shape is its own
+const FAMILY_COL = { objective: "#6d3fc0", goal: "#6d3fc0", requirement: "#1f63c6", decision: "#1f63c6",
+  assumption: "#178a5a", threat: "#c8243f", evidence: "#c8243f", open: "#5f6670" };
+const KIND_BAND = { objective: "ENDS", goal: "ENDS", requirement: "OURS", decision: "OURS", assumption: "NOT OURS",
+  threat: "CHANGE TRUTH", evidence: "CHANGE TRUTH", open: "GAP MARKER" };
+function kindIcon(kind, size) { // the 24-unit icons of the legend figure
+  const c = FAMILY_COL[kind] || "#8a8d94", s = `fill="${c}" fill-opacity=".16" stroke="${c}" stroke-width="1.8" stroke-linejoin="round"`;
+  const body = {
+    objective: `<circle cx="12" cy="12" r="9.5" ${s}/><circle cx="12" cy="12" r="4.5" fill="${c}"/>`,
+    goal: `<circle cx="12" cy="12" r="9.5" ${s}/>`,
+    requirement: `<rect x="2.5" y="5" width="19" height="14" rx="3" ${s}/>`,
+    decision: `<path d="M12 2.2 L21.8 12 L12 21.8 L2.2 12 Z" ${s}/>`,
+    assumption: `<path d="M7.5 5 H22 L16.5 19 H2 Z" ${s}/>`,
+    threat: `<path d="M12 2.8 L22 20.5 H2 Z" ${s}/><path d="M12 9 V14.5" stroke="${c}" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.4" r="1.2" fill="${c}"/>`,
+    evidence: `<path d="M7 3 H17 L22 12 L17 21 H7 L2 12 Z" ${s}/>`,
+    open: `<circle cx="12" cy="12" r="9.5" fill="#fff" stroke="${c}" stroke-width="1.8" stroke-dasharray="3 2.4"/><text x="12" y="16.6" text-anchor="middle" font-size="13" font-weight="700" fill="${c}">?</text>`,
+  }[kind] || `<rect x="4" y="4" width="16" height="16" rx="2" ${s}/>`;
+  return size ? `<svg width="${size}" height="${size}" viewBox="0 0 24 24" style="vertical-align:-3px;flex:none">${body}</svg>` : body;
+}
+// the four link families: colour, dash and line end as in the legend figure; the verb is derived, never stored
+const FAM = {
+  "needs-all": { col: "#14161b", dash: "", w: 2.2, end: "m-all", name: "needs all", verbs: "requires · awaits" },
+  "needs-one": { col: "#0e7c86", dash: "", w: 2.2, end: "m-one", name: "needs one", verbs: "satisfies" },
+  "bounds":    { col: "#c06a00", dash: "7 4", w: 2.2, end: "m-bnd", name: "bounds", verbs: "backs" },
+  "attacks":   { col: "#a3133a", dash: "", w: 2, end: "m-att", name: "attacks", verbs: "obstructs · contradicts · defends" },
+};
+const famOf = f => FAM[f] || { col: "#8a8d94", dash: "2 3", w: 1.6, end: "m-grey", name: f, verbs: "(no verb: not a family of the method)" };
+// a node's state, as a pill of the legend figure: [symbol, label, fill, stroke, dash, text colour, bar colour]
+const ST = {
+  "holds":              ["✓", "holds", "#14161b", "#14161b", "", "#fff", "#14161b"],
+  "not argued yet":     ["?", "not argued yet", "#fff", "#6b6f78", "4 2", "#474b54", "#9a9ca2"],
+  "beyond":             ["⌀", "not argued yet: beyond its evidence", "#fff", "#c06a00", "4 2", "#474b54", "#c06a00"],
+  "fails":              ["✗", "fails", "#fff", "#a3133a", "", "#a3133a", "#a3133a"],
+  "contradicted":       ["↯", "fails: contradicted by evidence", "#a3133a", "#a3133a", "", "#fff", "#6d0a22"],
+  "defended":           ["◆", "defended", "#14161b", "#14161b", "", "#fff", "#14161b"],
+  "defended on credit": ["◇", "defended on credit", "url(#hatch)", "#14161b", "4 2", "#14161b", "#8a8578"],
+  "undefended":         ["!", "undefended", "#fff", "#a3133a", "", "#a3133a", "#a3133a"],
+  "stands":             ["✓", "evidence stands", "#14161b", "#14161b", "", "#fff", "#14161b"],
+  "does not stand":     ["✗", "evidence does not stand", "#fff", "#6b6f78", "4 2", "#474b54", "#9a9ca2"],
+  "stale":              ["◌", "evidence stale: stops counting", "#fff", "#9a9ca2", "4 2", "#9a9ca2", "#c9ccd1"],
+  "none":               ["·", "no truth value (an open)", "#fff", "#c9ccd1", "", "#6b6f78", "#c9ccd1"],
+  "retired":            ["†", "retired: not read as logic", "#f4f4f2", "#d8d5cc", "", "#9a9ca2", "#d8d5cc"],
+};
+const ASSERTION_STATES = ["holds", "not argued yet", "beyond", "fails", "contradicted"];
+const THREAT_STATES = ["defended", "defended on credit", "undefended"];
+const EVIDENCE_STATES = ["stands", "does not stand", "stale"];
+// how an assertion is known on a place, as the knowledge figure draws it: [label, border colour, border width]
+const KNOW = { given: ["given", "#b9b5aa", 1.5], argued: ["argued", "#6b6f78", 1.5], measured: ["measured", "#14161b", 2] };
+// which end of a link rests on the other, by verb: a node rests on what it requires or awaits, on its satisfiers, on
+// the evidence that backs or contradicts it, on the threats that obstruct it; a threat's defence rests on its defenders
+const DEPENDENT = { requires: "from", awaits: "from", satisfies: "to", backs: "to", obstructs: "to", contradicts: "to", defends: "to" };
+// how a link reads from the selected node's side: [it is the dependent, it is the base]
+const READ = { requires: ["requires", "required by"], awaits: ["awaits", "awaited by"], satisfies: ["satisfied by", "satisfies"],
+  backs: ["backed by", "backs"], obstructs: ["obstructed by", "obstructs"], contradicts: ["contradicted by", "contradicts"],
+  defends: ["defended by", "defends"] };
+const VERB_ORDER = ["satisfies", "requires", "awaits", "obstructs", "defends", "backs", "contradicts"];
+
+// ---------- the model ----------
+const N = new Map(D.nodes.map(n => [n.id, n]));
+D.edges.forEach((e, i) => { e.i = i; e.countsSet = new Set(e.counts); });
+const deps = new Map(), rdeps = new Map(); // id -> [{id, e}]: what it rests on / what rests on it
+for (const n of D.nodes) { deps.set(n.id, []); rdeps.set(n.id, []); }
+for (const e of D.edges) {
+  const dependent = (DEPENDENT[e.verb] || "from") === "from" ? e.from : e.to;
+  const base = dependent === e.from ? e.to : e.from;
+  deps.get(dependent).push({ id: base, e });
+  rdeps.get(base).push({ id: dependent, e });
+}
+const natural = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const kindName = n => n.live ? (n.kind || "(no kind)") : "(retired)";
+const isAssertion = n => D.assertion_kinds.includes(n.kind);
+const boundary = p => /[~>]/.test(p);
+
+// ---------- state ----------
+const ALL_STATES = Object.keys(ST);
+const S = { view: "map", sel: null, place: "", q: "", depth: CFG.depth, showRetired: false, hood: true,
+  kinds: new Set(D.kinds.concat(["(no kind)", "(retired)"], D.nodes.map(kindName))), states: new Set(ALL_STATES),
+  know: new Set(["given", "argued", "measured"]), fams: new Set(D.families) };
+
+function stateOf(n, place) {
+  place = place === undefined ? S.place : place;
+  if (!n.live) return "retired";
+  if (place) { const a = n.at[place]; return a ? a[0] : "absent"; }
+  return n.worst || "none";
+}
+function knowOf(n, place) { // a knowledge state, "mixed" when the places differ, or null (not an assertion, or absent)
+  place = place === undefined ? S.place : place;
+  if (place) { const a = n.at[place]; return a ? a[1] : null; }
+  const ks = new Set(Object.values(n.at).map(a => a[1]).filter(Boolean));
+  return ks.size === 1 ? [...ks][0] : ks.size ? "mixed" : null;
+}
+function knowSet(n) {
+  if (S.place) { const k = knowOf(n); return k ? [k] : []; }
+  return [...new Set(Object.values(n.at).map(a => a[1]).filter(Boolean))];
+}
+function reasonsAt(n, place) { const a = n.at[place]; return a ? a[2] : []; }
+function matches(n) {
+  if (!S.q) return true;
+  const hay = (n.id + " " + n.statement + " " + n.where).toLowerCase();
+  return S.q.toLowerCase().split(/\s+/).filter(Boolean).every(w => hay.includes(w));
+}
+function shown(n) { // the filters; not the search (which highlights) nor the neighbourhood (the map's own)
+  if (!n.live && !S.showRetired) return false;
+  if (n.live && !S.kinds.has(kindName(n))) return false;
+  const s = stateOf(n);
+  if (s === "absent") return false;
+  if (n.live && !S.states.has(s)) return false;
+  const ks = knowSet(n);
+  if (ks.length && !ks.some(k => S.know.has(k))) return false;
+  return true;
+}
+function edgeOn(e) { return S.fams.has(e.family) && (!S.place || e.countsSet.has(S.place)); }
+function neighbourhood(id, depth) { // id -> steps from the selected node, over the links drawn, either direction
+  const seen = new Map([[id, 0]]); let front = [id];
+  for (let d = 1; d <= depth; d++) {
+    const nxt = [];
+    for (const x of front) for (const r of deps.get(x).concat(rdeps.get(x))) {
+      if (edgeOn(r.e) && !seen.has(r.id) && shown(N.get(r.id))) { seen.set(r.id, d); nxt.push(r.id); }
+    }
+    front = nxt;
+  }
+  return seen;
+}
+
+// ---------- pills ----------
+function pill(state, extra, mini) {
+  const s = ST[state] || ST.none;
+  const bg = s[2] === "url(#hatch)" ? "var(--hatch)" : s[2];
+  return `<span class="pill${mini ? " mini" : ""}" title="${esc(s[1])}" style="background:${bg};border-color:${s[3]};border-style:${s[4] ? "dashed" : "solid"};color:${s[5]}">${s[0]}${mini ? "" : " " + esc(s[1]) + (extra || "")}</span>`;
+}
+function knowPill(k) {
+  if (!k || !KNOW[k]) return k === "mixed" ? `<span class="pill" style="border-color:#d8d5cc;color:#6b6f78">knowledge differs by place</span>` : "";
+  const v = KNOW[k];
+  return `<span class="pill" style="background:#fff;border-color:${v[1]};border-width:${v[2]}px;color:${k === "measured" ? "#14161b" : "#474b54"}">${v[0]}</span>`;
+}
+
+// ---------- header, filters ----------
+document.getElementById("title").textContent = D.title;
+document.title = D.title;
+const liveCount = D.nodes.filter(n => n.live).length;
+document.getElementById("sum").textContent = (D.as_of ? D.as_of + " · " : "") +
+  `${D.nodes.length} nodes (${liveCount} live), ${D.edges.length} links, ${D.places.length} place${D.places.length === 1 ? "" : "s"} · engine: ${D.summary} · written ${D.generated}`;
+document.getElementById("axesNote").textContent = D.axes.length ? "(" + D.axes.map(a => a.name).join(" × ") + ")" : "(no axes: one place)";
+
+function checks(id, items, set, label, swatch, count) {
+  const box = document.getElementById(id);
+  box.innerHTML = items.map(k => `<label><input type="checkbox" value="${esc(k)}" ${set.has(k) ? "checked" : ""}>${swatch(k)} ${esc(label(k))}<span class="n">${count ? count(k) : ""}</span></label>`).join("");
+  box.addEventListener("change", ev => { const v = ev.target.value; ev.target.checked ? set.add(v) : set.delete(v); update(); });
+}
+const kindsPresent = [...new Set(D.nodes.filter(n => n.live).map(kindName))];
+const kindList = CFG.kindOrder.filter(k => kindsPresent.includes(k)).concat(kindsPresent.filter(k => !CFG.kindOrder.includes(k)).sort());
+checks("fKind", kindList, S.kinds, k => k, k => kindIcon(k, 15), k => D.nodes.filter(n => n.live && kindName(n) === k).length);
+const stateCount = s => D.nodes.filter(n => n.live && stateOf(n, "") === s).length;
+const stateList = ASSERTION_STATES.concat(THREAT_STATES, EVIDENCE_STATES, ["none"]).filter(s => stateCount(s) || ASSERTION_STATES.includes(s));
+checks("fState", stateList, S.states, s => ST[s][1], s => pill(s, "", true), s => stateCount(s));
+checks("fKnow", ["given", "argued", "measured"], S.know, k => k, k => knowPill(k).replace(/>[a-z]+</, ">&nbsp;<"),
+  k => D.nodes.filter(n => Object.values(n.at).some(a => a[1] === k)).length);
+checks("fFam", D.families, S.fams, f => famOf(f).name + ": " + famOf(f).verbs, f => lineSample(f), f => D.edges.filter(e => e.family === f).length);
+document.querySelectorAll("[data-all],[data-none]").forEach(b => b.addEventListener("click", () => {
+  const all = !!b.dataset.all;
+  document.querySelectorAll("#fKind input").forEach(i => { i.checked = all; all ? S.kinds.add(i.value) : S.kinds.delete(i.value); });
+  update();
+}));
+const placeSel = document.getElementById("place");
+function placeLabel(p) {
+  if (!D.axes.length) return `${p} (the one place: no axes)`;
+  return p.includes("~") ? `${p}  (interface)` : p.includes(">") ? `${p}  (transition)` : `${p}  (cell)`;
+}
+placeSel.innerHTML = `<option value="">every place (a node's worst)</option>` + D.places.map(p => `<option value="${esc(p)}">${esc(placeLabel(p))}</option>`).join("");
+placeSel.addEventListener("change", () => { S.place = placeSel.value; update(); });
+document.getElementById("retired").addEventListener("change", ev => { S.showRetired = ev.target.checked; update(); });
+document.getElementById("hood").addEventListener("change", ev => { S.hood = ev.target.checked; update(); });
+const qBox = document.getElementById("q");
+qBox.addEventListener("input", () => { S.q = qBox.value.trim(); update(); });
+qBox.addEventListener("keydown", ev => {
+  if (ev.key !== "Enter") return;
+  const exact = N.get(S.q) || D.nodes.find(n => n.id.toLowerCase() === S.q.toLowerCase());
+  const hit = exact || D.nodes.find(n => shown(n) && matches(n));
+  if (hit) select(hit.id, true);
+});
+document.addEventListener("keydown", ev => {
+  if (ev.key === "/" && document.activeElement !== qBox) { ev.preventDefault(); qBox.focus(); }
+  if (ev.key === "Escape") { if (document.activeElement === qBox && qBox.value) { qBox.value = ""; S.q = ""; update(); } else select(null); }
+});
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => { S.view = b.dataset.view; update(); }));
+
+// ---------- tooltip ----------
+const tip = document.getElementById("tip");
+function showTip(ev, n) {
+  const s = stateOf(n), k = knowOf(n);
+  const rs = S.place && n.at[S.place] ? reasonsAt(n, S.place) : [];
+  tip.innerHTML = `<b>${esc(n.id)}</b> · ${esc(n.kind || "")} · ${esc(n.status)}<br>` +
+    `${ST[s] ? ST[s][0] + " " + esc(ST[s][1]) : ""}${k && KNOW[k] ? ", " + k : ""}${S.place ? " on " + esc(S.place) : n.live ? " (worst over its places)" : ""}<br>` +
+    esc(n.statement) + (rs.length ? `<br><i>${rs.map(esc).join("; ")}</i>` : "");
+  tip.style.display = "block"; moveTip(ev);
+}
+function moveTip(ev) {
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(ev.clientX + 14, innerWidth - w - 8) + "px";
+  tip.style.top = Math.min(ev.clientY + 14, innerHeight - h - 8) + "px";
+}
+const hideTip = () => { tip.style.display = "none"; };
+
+// ---------- svg, pan and zoom ----------
+const SVGNS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent) {
+  const x = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) x.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(x);
+  return x;
+}
+function lineSample(f, verb) {
+  const F = famOf(f), crack = verb === "contradicts";
+  const path = crack ? "M2 7 L6 2 L10 12 L14 2 L18 12 L22 7 H30" : "M2 7 H30";
+  return `<svg width="38" height="14" style="flex:none;vertical-align:-3px"><path d="${path}" fill="none" stroke="${F.col}" stroke-width="${F.w}" stroke-dasharray="${crack ? "" : F.dash}" stroke-linejoin="round" marker-end="url(#${crack ? "m-crack" : F.end})"/></svg>`;
+}
+let DRAG = null; // one pan at a time; the window's listeners are registered once
+addEventListener("mousemove", ev => { if (!DRAG) return; DRAG.t.x = ev.clientX - DRAG.x; DRAG.t.y = ev.clientY - DRAG.y; DRAG.moved = true; DRAG.apply(); });
+addEventListener("mouseup", () => { if (DRAG) DRAG.svg.classList.remove("drag"); setTimeout(() => { DRAG = null; }, 0); });
+function panZoom(svg, g, keep) {
+  const t = keep || { k: 1, x: 0, y: 0 };
+  const apply = () => g.setAttribute("transform", `translate(${t.x},${t.y}) scale(${t.k})`);
+  svg.addEventListener("wheel", ev => {
+    ev.preventDefault();
+    const r = svg.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
+    const k = Math.max(0.1, Math.min(6, t.k * Math.exp(-ev.deltaY * 0.0015)));
+    t.x = mx - (mx - t.x) * k / t.k; t.y = my - (my - t.y) * k / t.k; t.k = k; apply();
+  }, { passive: false });
+  svg.addEventListener("mousedown", ev => { if (ev.target.closest("[data-id]")) return; DRAG = { svg, t, apply, x: ev.clientX - t.x, y: ev.clientY - t.y, moved: false }; svg.classList.add("drag"); });
+  svg.addEventListener("click", ev => { if (!ev.target.closest("[data-id]") && !(DRAG && DRAG.moved)) select(null); });
+  const fit = (box, pad, maxK) => {
+    const r = svg.getBoundingClientRect(); pad = pad || 30;
+    const k = Math.min((r.width - 2 * pad) / Math.max(box.w, 1), (r.height - 2 * pad - 30) / Math.max(box.h, 1), maxK || 1.4);
+    t.k = Math.max(k, 0.05); t.x = (r.width - box.w * t.k) / 2 - box.x * t.k; t.y = Math.max(pad + 30, (r.height - box.h * t.k) / 2) - box.y * t.k; apply();
+  };
+  apply();
+  return { t, apply, fit };
+}
+function edgePath(a, b, span, vert) { // a, b: {x, y, w, h}; a curve from the side of a facing b to the side of b facing a.
+  // A link that skips a column (its ends further apart than `span`, the gap between two neighbouring columns) bows
+  // upward, so it passes over the nodes between its ends instead of behind them. With `vert` the kinds are rows: the
+  // curve leaves from the top or the bottom, and a link that skips a row bows to the right.
+  if (vert) {
+    const ax = a.x + a.w / 2, bx = b.x + b.w / 2;
+    if (Math.abs(a.y - b.y) < 1) { const y = a.y + a.h, dy = 24 + Math.abs(ax - bx) * 0.1; return { d: `M${ax},${y} C${ax},${y + dy} ${bx},${y + dy} ${bx},${y + 3}`, mx: (ax + bx) / 2, my: y + dy * 0.75 }; }
+    const down = b.y > a.y, ay = down ? a.y + a.h : a.y, by = down ? b.y - 2 : b.y + b.h + 2, dy = (by - ay) * 0.45;
+    const gap = Math.abs(by - ay), bow = span && gap > span * 1.5 ? 0.3 * (gap - span) + 0.8 * Math.max(a.w, b.w) : 0;
+    const c1x = ax + bow, c2x = bx + bow;
+    return { d: `M${ax},${ay} C${c1x},${ay + dy} ${c2x},${by - dy} ${bx},${by}`, mx: (ax + 3 * c1x + 3 * c2x + bx) / 8, my: (ay + by) / 2 };
+  }
+  const ay = a.y + a.h / 2, by = b.y + b.h / 2;
+  if (Math.abs(a.x - b.x) < 1) { const x = a.x + a.w, dx = 30 + Math.abs(ay - by) * 0.15; return { d: `M${x},${ay} C${x + dx},${ay} ${x + dx},${by} ${x + 3},${by}`, mx: x + dx * 0.75, my: (ay + by) / 2 }; }
+  const fwd = b.x > a.x, ax = fwd ? a.x + a.w : a.x, bx = fwd ? b.x - 2 : b.x + b.w + 2, dx = (bx - ax) * 0.45;
+  const gap = Math.abs(bx - ax), bow = span && gap > span * 1.5 ? 0.3 * (gap - span) + Math.max(a.h, b.h) : 0;
+  const c1y = ay - bow, c2y = by - bow;
+  return { d: `M${ax},${ay} C${ax + dx},${c1y} ${bx - dx},${c2y} ${bx},${by}`, mx: (ax + bx) / 2, my: (ay + 3 * c1y + 3 * c2y + by) / 8 };
+}
+function crackPath(a, b, vert) { // contradicts: the legend's crack, a zigzag on the straight line, ending straight for its mark
+  let ax, ay, bx, by;
+  if (vert) {
+    const down = b.y > a.y + 1 || Math.abs(a.y - b.y) < 1;
+    ax = a.x + a.w / 2; bx = b.x + b.w / 2;
+    ay = down ? a.y + a.h : a.y; by = Math.abs(a.y - b.y) < 1 ? b.y + b.h + 3 : down ? b.y - 2 : b.y + b.h + 2;
+  } else {
+    const fwd = b.x > a.x + 1 || Math.abs(a.x - b.x) < 1;
+    ay = a.y + a.h / 2; by = b.y + b.h / 2;
+    ax = fwd ? a.x + a.w : a.x; bx = Math.abs(a.x - b.x) < 1 ? b.x + b.w + 3 : fwd ? b.x - 2 : b.x + b.w + 2;
+  }
+  const len = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / len, uy = (by - ay) / len, px = -uy, py = ux;
+  const steps = Math.max(2, Math.floor((len - 14) / 9));
+  let d = `M${ax},${ay}`;
+  for (let i = 1; i <= steps; i++) {
+    const s = (len - 14) * i / steps, o = i === steps ? 0 : (i % 2 ? 5 : -5);
+    d += ` L${ax + ux * s + px * o},${ay + uy * s + py * o}`;
+  }
+  return { d: d + ` L${bx},${by}`, mx: (ax + bx) / 2, my: (ay + by) / 2 };
+}
+function drawEdge(e, a, b, layer, opts) {
+  const F = famOf(e.family), crack = e.verb === "contradicts", p = crack ? crackPath(a, b, opts.vert) : edgePath(a, b, opts.span, opts.vert);
+  const path = el("path", { d: p.d, fill: "none", stroke: F.col, "stroke-width": opts.w || F.w, "stroke-dasharray": crack ? "" : F.dash,
+    "stroke-linejoin": "round", "stroke-opacity": opts.opacity == null ? 1 : opts.opacity }, layer);
+  if (opts.marker) path.setAttribute("marker-end", `url(#${crack ? "m-crack" : F.end})`);
+  if (opts.label) { const t = el("text", { x: p.mx, y: p.my - 3, class: "lbl", "text-anchor": "middle", fill: F.col }, opts.label); t.textContent = e.verb; }
+  return path;
+}
+
+// ---------- the map: every node in a column by kind ----------
+function columnsOf(ids) { // kind -> [ids], in the kind order, each column ordered by barycentre passes
+  const cols = new Map();
+  for (const id of ids) { const k = kindName(N.get(id)); if (!cols.has(k)) cols.set(k, []); cols.get(k).push(id); }
+  const order = CFG.kindOrder.filter(k => cols.has(k)).concat([...cols.keys()].filter(k => !CFG.kindOrder.includes(k) && k !== "(retired)").sort(), cols.has("(retired)") ? ["(retired)"] : []);
+  for (const k of order) cols.get(k).sort(natural);
+  const pos = new Map(), colOf = new Map(), inSet = new Set(ids);
+  const setPos = () => { for (const k of order) cols.get(k).forEach((id, i, a) => { pos.set(id, a.length > 1 ? i / (a.length - 1) : 0.5); colOf.set(id, k); }); };
+  setPos();
+  const nb = id => deps.get(id).concat(rdeps.get(id)).map(r => r.id).filter(x => inSet.has(x) && colOf.get(x) !== colOf.get(id));
+  for (let s = 0; s < CFG.sweeps; s++) {
+    for (const k of order) {
+      const key = new Map(cols.get(k).map(id => { const ns = nb(id); return [id, ns.length ? ns.reduce((a, x) => a + pos.get(x), 0) / ns.length : pos.get(id)]; }));
+      cols.get(k).sort((a, b) => (key.get(a) - key.get(b)) || natural(a, b));
+    }
+    setPos();
+  }
+  return { order, cols };
+}
+function geometry(C, rowsCap, bw, bh, rowGap, subGap, colGap) {
+  const rowH = bh + rowGap;
+  const layout = C.order.map(k => { const ids = C.cols.get(k); const sub = Math.ceil(ids.length / rowsCap); return { k, ids, sub, rows: Math.ceil(ids.length / sub), bw: bw(k) }; });
+  const maxRows = Math.max(1, ...layout.map(c => c.rows));
+  const P = new Map(), heads = []; let x = 0;
+  for (const c of layout) {
+    const y0 = 44 + (maxRows - c.rows) * rowH / 2;
+    c.ids.forEach((id, i) => P.set(id, { x: x + Math.floor(i / c.rows) * (c.bw + subGap), y: y0 + (i % c.rows) * rowH, w: c.bw, h: bh }));
+    const w = c.sub * c.bw + (c.sub - 1) * subGap;
+    heads.push({ k: c.k, x, w, n: c.ids.length });
+    x += w + colGap;
+  }
+  return { P, heads, box: { x: -10, y: 0, w: Math.max(x - colGap + 20, 200), h: 44 + maxRows * rowH + 10 } };
+}
+function rowGeometry(C, perRow, bw, bh, gapAlong, subGap, gapAcross) {
+  // the kinds as rows, top to bottom in the kind order, each row's nodes left to right, wrapped every `perRow`
+  const layout = C.order.map(k => { const ids = C.cols.get(k); const sub = Math.ceil(ids.length / perRow); return { k, ids, sub, per: Math.ceil(ids.length / sub) }; });
+  const maxPer = Math.max(1, ...layout.map(r => r.per)), pitch = bw + gapAlong;
+  const P = new Map(), heads = []; let y = 0;
+  for (const r of layout) {
+    const x0 = (maxPer - r.per) * pitch / 2;
+    r.ids.forEach((id, i) => P.set(id, { x: x0 + (i % r.per) * pitch, y: y + 20 + Math.floor(i / r.per) * (bh + subGap), w: bw, h: bh }));
+    const h = 20 + r.sub * bh + (r.sub - 1) * subGap;
+    heads.push({ k: r.k, x: 0, y, h, n: r.ids.length });
+    y += h + gapAcross;
+  }
+  return { P, heads, box: { x: -10, y: -6, w: Math.max(maxPer * pitch - gapAlong + 20, 200), h: y - gapAcross + 12 } };
+}
+function bestRows(C, viewW, viewH, bw, bh, gapAlong, subGap, gapAcross) {
+  const widest = Math.max(1, ...C.order.map(k => C.cols.get(k).length));
+  const want = Math.log(Math.max(viewW, 1) / Math.max(viewH, 1));
+  let best = null;
+  for (let r = 1; r <= widest; r++) {
+    const g = rowGeometry(C, r, bw, bh, gapAlong, subGap, gapAcross), d = Math.abs(Math.log(g.box.w / g.box.h) - want);
+    if (!best || d < best.d - 1e-9) best = { d, r, g };
+  }
+  return best;
+}
+const fitScale = (box, w, h) => Math.min(w / Math.max(box.w, 1), h / Math.max(box.h, 1));
+function bestGeometry(C, viewW, viewH, bw, bh, rowGap, subGap, colGap) {
+  // derived: the rows per column whose layout's width-to-height ratio is nearest the view's, so a fit fills the view
+  const tallest = Math.max(1, ...C.order.map(k => C.cols.get(k).length));
+  const want = Math.log(Math.max(viewW, 1) / Math.max(viewH, 1));
+  let best = null;
+  for (let r = Math.min(CFG.mapMinRows, tallest); r <= tallest; r++) {
+    const g = geometry(C, r, bw, bh, rowGap, subGap, colGap), d = Math.abs(Math.log(g.box.w / g.box.h) - want);
+    if (!best || d < best.d - 1e-9) best = { d, r, g };
+  }
+  return best;
+}
+const MAP = { key: null };
+function nodeEvents(layer) {
+  layer.addEventListener("mouseover", ev => { const x = ev.target.closest("[data-id]"); if (x) showTip(ev, N.get(x.dataset.id)); });
+  layer.addEventListener("mousemove", moveTip);
+  layer.addEventListener("mouseout", hideTip);
+  layer.addEventListener("click", ev => { const x = ev.target.closest("[data-id]"); if (x) select(x.dataset.id); });
+}
+function drawMap(view) {
+  const live = D.nodes.filter(n => n.live || S.showRetired);
+  if (!live.length) { view.innerHTML = `<div class="empty-note">The graph has no nodes yet. Add them to the graph file and write the page again.</div>`; hint("Map"); return; }
+  const hood = S.hood && S.sel ? neighbourhood(S.sel, S.depth) : null;
+  if (hood) return drawCards(view, hood);
+  const svg = el("svg", {}); view.appendChild(svg);
+  const g = el("g", {}, svg);
+  const key = live.map(n => n.id).join(" ") + "|" + view.clientWidth + "x" + view.clientHeight;
+  if (MAP.key !== key) {
+    const C = columnsOf(live.map(n => n.id));
+    const bw = new Map(C.order.map(k => [k, Math.ceil(CFG.boxPad + (Math.max(...C.cols.get(k).map(id => id.length)) + 2) * CFG.charW)]));
+    const best = bestGeometry(C, view.clientWidth, view.clientHeight, k => bw.get(k), CFG.boxH, CFG.rowGap, CFG.subGap, CFG.colGap);
+    Object.assign(MAP, best.g, { key, t: null });
+  }
+  const vis = id => shown(N.get(id));
+  for (const h of MAP.heads) {
+    const t = el("text", { x: h.x, y: 16, class: "colhead", fill: FAMILY_COL[h.k] || "#6b6f78" }, g); t.textContent = h.k.toUpperCase();
+    const visible = [...MAP.P.keys()].filter(id => kindName(N.get(id)) === h.k && vis(id)).length;
+    const s = el("text", { x: h.x, y: 31, class: "colsub" }, g); s.textContent = visible === h.n ? `${h.n} node${h.n === 1 ? "" : "s"}` : `${visible} of ${h.n} shown`;
+    el("rect", { x: h.x - 5, y: 37, width: h.w + 10, height: MAP.box.h - 37, fill: "none", stroke: "#ebe8df", rx: 6 }, g);
+  }
+  const near = new Set();
+  if (S.sel) { near.add(S.sel); for (const r of deps.get(S.sel).concat(rdeps.get(S.sel))) if (edgeOn(r.e)) near.add(r.id); }
+  const searching = !!S.q;
+  const eg = el("g", {}, g), hg = el("g", {}, g), ng = el("g", {}, g);
+  for (const e of D.edges) {
+    if (!edgeOn(e) || !MAP.P.has(e.from) || !MAP.P.has(e.to) || !vis(e.from) || !vis(e.to)) continue;
+    const hi = S.sel && (e.from === S.sel || e.to === S.sel);
+    drawEdge(e, MAP.P.get(e.from), MAP.P.get(e.to), hi ? hg : eg, { w: hi ? 2 : 1, opacity: hi ? 0.95 : (S.sel || searching ? 0.06 : 0.2), marker: hi, span: CFG.colGap + 10 });
+  }
+  for (const [id, pt] of MAP.P) {
+    if (!vis(id)) continue;
+    const n = N.get(id), s = stateOf(n), c = ST[s] || ST.none, k = knowOf(n);
+    const dim = (S.sel && !near.has(id)) || (searching && !matches(n));
+    const box = el("g", { transform: `translate(${pt.x},${pt.y})`, "data-id": id, opacity: dim ? 0.2 : 1, cursor: "pointer" }, ng);
+    el("rect", { width: pt.w, height: pt.h, rx: 4, fill: c[2], stroke: id === S.sel ? "#1f63c6" : c[3], "stroke-dasharray": c[4], "stroke-width": id === S.sel ? 3 : 1.4 }, box);
+    if (k === "measured") el("path", { d: `M3,-2.5 H${pt.w - 3}`, stroke: "#c06a00", "stroke-width": 2 }, box);
+    if (k === "given") el("path", { d: `M3,-2.5 H${pt.w - 3}`, stroke: "#b9b5aa", "stroke-width": 2, "stroke-dasharray": "2 2" }, box);
+    el("rect", { x: 2, y: 2, width: 14, height: 14, rx: 3, fill: "#fff" }, box);
+    const ic = el("g", { transform: "translate(3,3) scale(0.5)" }, box); ic.innerHTML = kindIcon(n.kind);
+    const t = el("text", { x: 20, y: pt.h - 5, class: "nid", fill: c[5] }, box); t.textContent = c[0] + " " + id;
+    if (!S.place && n.live && Object.keys(n.at).length > 1) { // the spread of its states over its places, a strip along the foot
+      const tally = {}; let tot = 0;
+      for (const p in n.at) { tally[n.at[p][0]] = (tally[n.at[p][0]] || 0) + 1; tot++; }
+      if (Object.keys(tally).length > 1) { let xo = 18; for (const st of D.states) if (tally[st]) { const w = (pt.w - 20) * tally[st] / tot; el("rect", { x: xo, y: pt.h - 3, width: w, height: 2.5, fill: ST[st][6] }, box); xo += w; } }
+    }
+    if (searching && matches(n)) el("rect", { x: -3, y: -3, width: pt.w + 6, height: pt.h + 6, rx: 6, fill: "none", stroke: "#f2b600", "stroke-width": 2.5 }, box);
+  }
+  nodeEvents(ng);
+  ng.addEventListener("dblclick", ev => { const x = ev.target.closest("[data-id]"); if (x) { S.hood = true; document.getElementById("hood").checked = true; select(x.dataset.id); } });
+  const pz = panZoom(svg, g, MAP.t);
+  if (!MAP.t) { MAP.t = pz.t; pz.fit(MAP.box); }
+  toolbar(view, [["Fit", () => pz.fit(MAP.box)]], null);
+  hint("Map: a column per kind; a box's fill and border are its state" + (S.place ? " on " + S.place : " (its worst over its places; a strip shows the spread)") +
+    ". Click a node to read it" + (S.hood ? " and see its neighbourhood alone" : "") + ". Wheel zooms, drag pans.");
+}
+
+// ---------- cards: the neighbourhood (the map, cut to one node) and the focus ----------
+function wrap(s, w, lines) {
+  const out = []; let line = "";
+  for (const word of String(s).split(/\s+/)) { if ((line + " " + word).trim().length > w && line) { out.push(line); line = word; } else line = (line + " " + word).trim(); }
+  if (line) out.push(line);
+  if (out.length > lines) { out.length = lines; out[lines - 1] = out[lines - 1].replace(/.?$/, "…"); }
+  return out;
+}
+function svgPill(parent, x, y, state, label) {
+  const c = ST[state] || ST.none, txt = c[0] + " " + label, w = 10 + txt.length * 5.9;
+  el("rect", { x, y, width: w, height: 15, rx: 7.5, fill: c[2], stroke: c[3], "stroke-dasharray": c[4], "stroke-width": 1.3 }, parent);
+  const t = el("text", { x: x + w / 2, y: y + 11, class: "pilltext", "text-anchor": "middle", fill: c[5] }, parent); t.textContent = txt;
+  return w;
+}
+function card(parent, id, pt) {
+  const n = N.get(id), s = stateOf(n), k = knowOf(n), col = FAMILY_COL[n.kind] || "#8a8d94";
+  const gc = el("g", { transform: `translate(${pt.x},${pt.y})`, "data-id": id, cursor: "pointer" }, parent);
+  el("rect", { width: pt.w, height: pt.h, rx: 7, fill: n.live ? "#fff" : "#f4f4f2", stroke: id === S.sel ? "#1f63c6" : col, "stroke-width": id === S.sel ? 3.2 : 1.7 }, gc);
+  if (S.q && matches(n)) el("rect", { x: -4, y: -4, width: pt.w + 8, height: pt.h + 8, rx: 9, fill: "none", stroke: "#f2b600", "stroke-width": 2.5 }, gc);
+  const ic = el("g", { transform: "translate(7,6) scale(0.75)" }, gc); ic.innerHTML = kindIcon(n.kind);
+  const t1 = el("text", { x: 29, y: 18, class: "cid" }, gc); t1.textContent = id;
+  const t0 = el("text", { x: pt.w - 8, y: 18, "font-size": 10, "text-anchor": "end", fill: col }, gc); t0.textContent = n.kind || "";
+  wrap(n.statement, Math.floor((pt.w - 16) / 5.6), 2).forEach((ln, i) => { const t = el("text", { x: 8, y: 33 + i * 12, "font-size": 10, fill: "#474b54" }, gc); t.textContent = ln; });
+  const label = s === "none" ? "no truth value" : (ST[s] || ST.none)[1].replace(/^evidence /, "").replace(/^not argued yet: /, "");
+  const w = svgPill(gc, 8, pt.h - 19, s, label);
+  if (k && KNOW[k]) {
+    const v = KNOW[k], kw = 10 + v[0].length * 5.9;
+    el("rect", { x: 14 + w, y: pt.h - 19, width: kw, height: 15, rx: 7.5, fill: "#fff", stroke: v[1], "stroke-width": v[2] }, gc);
+    const t = el("text", { x: 14 + w + kw / 2, y: pt.h - 8, class: "pilltext", "text-anchor": "middle", fill: "#474b54" }, gc); t.textContent = v[0];
+  }
+}
+function drawCards(view, hood) {
+  const svg = el("svg", {}); view.appendChild(svg);
+  const g = el("g", {}, svg);
+  const C = columnsOf([...hood.keys()]);
+  // the kinds as columns, or as rows (the objective on top, as the design refines downward): whichever draws larger
+  const VW = view.clientWidth, VH = view.clientHeight - 40;
+  const cols = bestGeometry(C, VW, VH, () => CFG.cardW, CFG.cardH, CFG.cardRowGap, 14, CFG.cardColGap).g;
+  const rows = bestRows(C, VW, VH, CFG.cardW, CFG.cardH, 40, 12, 46).g;
+  const vert = fitScale(rows.box, VW, VH) > fitScale(cols.box, VW, VH) * 1.05;
+  const { P, heads, box } = vert ? rows : cols;
+  for (const h of heads) {
+    const t = el("text", vert ? { x: h.x, y: h.y + 12, class: "colhead", fill: FAMILY_COL[h.k] || "#6b6f78" } : { x: h.x, y: 16, class: "colhead", fill: FAMILY_COL[h.k] || "#6b6f78" }, g);
+    t.textContent = h.k.toUpperCase() + (vert ? `  ·  ${h.n}` : "");
+    if (!vert) { const s = el("text", { x: h.x, y: 31, class: "colsub" }, g); s.textContent = `${h.n} node${h.n === 1 ? "" : "s"}`; }
+  }
+  const eg = el("g", {}, g), lg = el("g", {}, g), ng = el("g", {}, g);
+  for (const e of D.edges) {
+    if (!edgeOn(e) || !P.has(e.from) || !P.has(e.to)) continue;
+    const near = e.from === S.sel || e.to === S.sel;
+    drawEdge(e, P.get(e.from), P.get(e.to), eg, { w: near ? 2.4 : 1.6, opacity: near ? 1 : 0.55, marker: true, label: lg,
+      span: vert ? 46 + 20 + 10 : CFG.cardColGap + 10, vert });
+  }
+  for (const [id, pt] of P) card(ng, id, pt);
+  g.querySelectorAll(".colhead, .colsub").forEach(t => g.appendChild(t)); // headings over the links, on their halo
+  nodeEvents(ng);
+  // room for the links that bow over a column (upward) or over a row (to the right)
+  if (vert) box.w += 0.9 * CFG.cardW; else { box.y -= 0.3 * box.w; box.h += 0.3 * box.w; }
+  const pz = panZoom(svg, g);
+  pz.fit(box, 30, 1.2);
+  toolbar(view, [["Fit", () => pz.fit(box, 30, 1.2)], ["Whole map", () => { S.hood = false; document.getElementById("hood").checked = false; update(); }]], depthSelect());
+  hint(`Neighbourhood of ${S.sel}: the nodes within ${S.depth} step${S.depth > 1 ? "s" : ""} of it over the links drawn, a ${vert ? "row" : "column"} per kind. Click a card to move there.`);
+}
+function drawFocus(view) {
+  if (!S.sel) { view.innerHTML = `<div class="empty-note">Select a node (click it on the map, in the list, or search its ID) to see what it rests on and what rests on it.</div>`; hint("Focus"); return; }
+  const svg = el("svg", {}); view.appendChild(svg);
+  const g = el("g", {}, svg);
+  const layer = new Map([[S.sel, 0]]);
+  const walk = (adj, sign) => {
+    let front = [S.sel];
+    for (let d = 1; d <= S.depth; d++) {
+      const nxt = [];
+      for (const x of front) for (const r of adj.get(x)) {
+        if (!edgeOn(r.e) || layer.has(r.id) || !shown(N.get(r.id))) continue;
+        layer.set(r.id, sign * d); nxt.push(r.id);
+      }
+      front = nxt;
+    }
+  };
+  walk(deps, -1); walk(rdeps, 1);
+  const cols = new Map();
+  for (const [id, l] of layer) { if (!cols.has(l)) cols.set(l, []); cols.get(l).push(id); }
+  const CW = CFG.cardW, CH = CFG.cardH, GX = CFG.cardColGap, GY = CFG.cardRowGap;
+  const P = new Map(), more = new Map(), ord = new Map([[S.sel, 0]]);
+  const kindIdx = id => { const i = CFG.kindOrder.indexOf(N.get(id).kind); return i < 0 ? 99 : i; };
+  const place = l => {
+    const ids = cols.get(l) || [];
+    const parentKey = id => { const ps = deps.get(id).concat(rdeps.get(id)).filter(r => ord.has(r.id) && Math.abs(layer.get(r.id)) < Math.abs(l)); return ps.length ? Math.min(...ps.map(r => ord.get(r.id))) : 0; };
+    ids.sort((a, b) => (parentKey(a) - parentKey(b)) || (kindIdx(a) - kindIdx(b)) || natural(a, b));
+    const keep = ids.slice(0, CFG.focusCap); if (ids.length > keep.length) more.set(l, ids.length - keep.length);
+    keep.forEach((id, i) => ord.set(id, i));
+    cols.set(l, keep);
+  };
+  for (let d = 1; d <= S.depth; d++) { place(-d); place(d); }
+  // side by side (what it rests on to the left), or stacked (what it rests on above, as truth hangs down in the
+  // method's picture): whichever draws larger
+  const maxN = Math.max(1, ...[...cols.values()].map(c => c.length)), totalH = maxN * (CH + GY);
+  const steps = 2 * S.depth + 1, RX = 30, RY = 64, VW = view.clientWidth, VH = view.clientHeight - 40;
+  const across = { x: -10, y: 0, w: steps * (CW + GX) - GX + 20, h: 44 + totalH };
+  const stacked = { x: -10, y: 0, w: maxN * (CW + RX) - RX + 20, h: steps * (CH + RY) };
+  const vert = fitScale(stacked, VW, VH) > fitScale(across, VW, VH) * 1.05;
+  for (const [l, ids] of cols) {
+    ids.forEach((id, i) => P.set(id, vert
+      ? { x: (maxN - ids.length) * (CW + RX) / 2 + i * (CW + RX), y: 24 + (l + S.depth) * (CH + RY), w: CW, h: CH }
+      : { x: (l + S.depth) * (CW + GX), y: 44 + (totalH - ids.length * (CH + GY)) / 2 + i * (CH + GY), w: CW, h: CH }));
+  }
+  for (let l = -S.depth; l <= S.depth; l++) {
+    const c = (cols.get(l) || []).length, x = vert ? 0 : (l + S.depth) * (CW + GX), y = vert ? 16 + (l + S.depth) * (CH + RY) : 16;
+    const t = el("text", { x, y, class: "colhead", fill: "#6b6f78" }, g);
+    const back = vert ? "↑" : "←", on = vert ? "↓" : "→";
+    t.textContent = l === 0 ? "SELECTED" : l < 0 ? (l === -1 ? `${back} IT RESTS ON` : `${back} ${-l} STEPS BACK`) : (l === 1 ? `RESTS ON IT ${on}` : `${l} STEPS ON ${on}`);
+    if (l !== 0) t.textContent += vert ? `  ·  ${c}` + (more.get(l) ? `, +${more.get(l)} more not drawn` : "") : "";
+    if (!vert) { const s = el("text", { x, y: 31, class: "colsub" }, g); s.textContent = l === 0 ? "" : `${c} node${c === 1 ? "" : "s"}` + (more.get(l) ? `, +${more.get(l)} more not drawn` : ""); }
+  }
+  const eg = el("g", {}, g), lg = el("g", {}, g), ng = el("g", {}, g);
+  for (const e of D.edges) {
+    if (!edgeOn(e) || !P.has(e.from) || !P.has(e.to)) continue;
+    const near = e.from === S.sel || e.to === S.sel;
+    drawEdge(e, P.get(e.from), P.get(e.to), eg, { w: near ? 2.4 : 1.6, opacity: near ? 1 : 0.55, marker: true, label: lg, span: vert ? RY + 10 : GX + 10, vert });
+  }
+  for (const [id, pt] of P) card(ng, id, pt);
+  g.querySelectorAll(".colhead, .colsub").forEach(t => g.appendChild(t)); // headings over the links, on their halo
+  nodeEvents(ng);
+  const box = vert ? stacked : across;
+  if (vert) box.w += 0.9 * CW; else { box.y -= 0.3 * box.w; box.h += 0.3 * box.w; } // room for the links that bow
+  const pz = panZoom(svg, g);
+  pz.fit(box, 30, 1.2);
+  toolbar(view, [["Fit", () => pz.fit(box, 30, 1.2)]], depthSelect());
+  hint(`Focus on ${S.sel}: ${vert ? "above" : "to the left"}, what it rests on (what it requires or awaits, its satisfiers, the threats against it and their defenders, its evidence); ${vert ? "below" : "to the right"}, what rests on it.`);
+}
+function depthSelect() {
+  const sel = document.createElement("select");
+  sel.innerHTML = [1, 2, 3, 4].map(d => `<option value="${d}" ${d === S.depth ? "selected" : ""}>${d} step${d > 1 ? "s" : ""}${S.view === "focus" ? " each side" : " out"}</option>`).join("");
+  sel.addEventListener("change", () => { S.depth = +sel.value; update(); });
+  return sel;
+}
+
+// ---------- the places: the grid of the graph's own axes ----------
+function gridHTML(cell, big) {
+  const L = D.layout, rows = L.rows, cols = L.cols;
+  const tmpl = `${big ? 90 : 56}px ` + cols.map(c => c.boundary ? (big ? "0.6fr" : "0.55fr") : "1fr").join(" ");
+  let h = `<div class="pgrid ${big ? "big" : ""}" style="grid-template-columns:${tmpl}"><div class="h"></div>`;
+  h += cols.map(c => `<div class="h">${esc(c.label)}</div>`).join("");
+  const at = new Map(L.slots.map(([r, c, ps]) => [r + "," + c, ps]));
+  rows.forEach((row, r) => {
+    h += `<div class="h">${esc(row.label)}</div>`;
+    cols.forEach((_, c) => {
+      const ps = at.get(r + "," + c);
+      h += `<div class="slot">` + (ps ? ps.map(p => placeBox(p, cell(p))).join("") : "") + `</div>`;
+    });
+  });
+  h += `</div>`;
+  if (L.rest.length) h += `<div class="small" style="margin-top:6px">Interfaces between values that are not next to each other:</div><div class="pgrid ${big ? "big" : ""}" style="grid-template-columns:repeat(auto-fill,minmax(${big ? 150 : 70}px,1fr))">` +
+    L.rest.map(p => `<div class="slot">${placeBox(p, cell(p))}</div>`).join("") + `</div>`;
+  return h;
+}
+function placeBox(p, c) {
+  return `<div class="c ${boundary(p) ? "bnd" : ""} ${p === S.place ? "on" : ""} ${c.none ? "none" : ""}" data-place="${esc(p)}" title="${esc(c.title)}" style="${c.style || ""}">${c.html}</div>`;
+}
+function placeCounts(p) {
+  const t = {};
+  for (const n of D.nodes) { if (!n.live || !n.at[p]) continue; const s = n.at[p][0]; t[s] = (t[s] || 0) + 1; }
+  return t;
+}
+function bar(t, states) {
+  const tot = states.reduce((a, s) => a + (t[s] || 0), 0);
+  if (!tot) return "";
+  return `<span style="display:flex;width:90%;height:5px;margin-top:3px;border-radius:2px;overflow:hidden;background:#ebe8df">` +
+    states.map(s => t[s] ? `<i style="width:${100 * t[s] / tot}%;background:${ST[s][6]}"></i>` : "").join("") + `</span>`;
+}
+function drawPlaces(view) {
+  const div = document.createElement("div"); div.id = "places"; view.appendChild(div);
+  const ax = D.axes;
+  let h = `<div class="small" style="margin-bottom:8px">` + (ax.length
+    ? `Every place the engine evaluates, from the graph's axes (${ax.map(a => `<b>${esc(a.name)}</b>: ${a.values.map(esc).join(", ")}${a.interfaces ? ", with interfaces" : ""}${a.ordered ? ", ordered" : ""}`).join("; ")}). Rows are ${esc(ax[0].name)}; a dashed box between two cells is a boundary: an <b>interface</b> (~) between two values, or a <b>transition</b> (&gt;) to the next value up.`
+    : `The graph declares no axes, so it has one place, <b>all</b>.`) +
+    ` Each box counts the assertions present there by state, then the threats and the evidence; click one to choose it as the place for every view.</div>`;
+  h += gridHTML(p => {
+    const t = placeCounts(p), v = s => t[s] || 0;
+    const counts = list => list.filter(s => v(s)).map(s => `<span style="color:${ST[s][3] === "#14161b" ? "#14161b" : ST[s][3]}" title="${esc(ST[s][1])}">${ST[s][0]}${v(s)}</span>`).join("");
+    const bad = v("fails") + v("contradicted"), open = v("not argued yet") + v("beyond");
+    const border = bad ? "#a3133a" : open ? "#6b6f78" : "#14161b";
+    const html = `<span class="pl">${esc(p)}</span><span class="cnt">${counts(ASSERTION_STATES)}</span>${bar(t, ["holds", "beyond", "not argued yet", "fails", "contradicted"])}` +
+      `<span class="cnt">${counts(THREAT_STATES)} ${counts(EVIDENCE_STATES)}</span>`;
+    return { html, style: `border-color:${border}`, title: `${p}: ` + Object.keys(t).map(s => `${t[s]} ${ST[s] ? ST[s][1] : s}`).join(", ") };
+  }, true);
+  if (!S.place) h += `<p class="empty-note">Choose a place (click a box above, or the Place menu) to list its nodes by state, with what keeps each from holding.</p>`;
+  else {
+    const groups = {};
+    for (const n of D.nodes) { if (!shown(n) || !matches(n) || !n.at[S.place]) continue; const s = stateOf(n); (groups[s] = groups[s] || []).push(n); }
+    h += `<h2 style="margin-top:16px">On ${esc(placeLabel(S.place))}: the nodes the filters show</h2>`;
+    for (const s of D.states) {
+      const ns = groups[s]; if (!ns) continue;
+      const open = !["holds", "defended", "stands", "none"].includes(s);
+      h += `<details ${open ? "open" : ""}><summary>${pill(s)} ${ns.length}</summary>`;
+      const byKind = {};
+      for (const n of ns) (byKind[n.kind] = byKind[n.kind] || []).push(n);
+      for (const k of Object.keys(byKind).sort((a, b) => CFG.kindOrder.indexOf(a) - CFG.kindOrder.indexOf(b))) {
+        h += `<div class="small" style="margin:6px 0 2px 6px;color:${FAMILY_COL[k] || "#6b6f78"}">${kindIcon(k, 13)} ${esc(k)}</div>`;
+        for (const n of byKind[k]) {
+          const rs = reasonsAt(n, S.place);
+          h += `<div class="ref" data-id="${esc(n.id)}"><span class="id">${esc(n.id)}</span><span><span class="st">${esc(n.statement)}</span>${rs.length ? `<br><span class="why">↳ ${rs.map(esc).join("; ")}</span>` : ""}</span></div>`;
+        }
+      }
+      h += `</details>`;
+    }
+  }
+  div.innerHTML = h;
+  div.addEventListener("click", ev => {
+    const c = ev.target.closest("[data-place]"); if (c) { S.place = c.dataset.place === S.place ? "" : c.dataset.place; update(); return; }
+    const r = ev.target.closest("[data-id]"); if (r) select(r.dataset.id);
+  });
+  hint("Places: the graph's own axes as the engine reads them.");
+}
+
+// ---------- the detail panel ----------
+function refRow(r) {
+  const n = N.get(r.id), s = stateOf(n), e = r.e;
+  const extra = [e.domain ? "on " + e.domain.join(", ") : "", S.place && !e.countsSet.has(S.place) ? "does not count on " + S.place : ""].filter(Boolean).join("; ");
+  return `<div class="ref" data-id="${esc(r.id)}">${pill(s, "", true)}<span class="id">${esc(r.id)}</span>` +
+    `<span><span class="st">${esc(n.statement.length > 120 ? n.statement.slice(0, 118) + "…" : n.statement)}</span>` +
+    (extra ? `<br><span class="small">${esc(extra)}</span>` : "") + (e.why ? `<br><span class="why">why: ${esc(e.why)}</span>` : "") + `</span></div>`;
+}
+function relGroups(list, side) {
+  const by = {};
+  for (const r of list) (by[r.e.verb] = by[r.e.verb] || []).push(r);
+  let h = "";
+  for (const v of VERB_ORDER.concat(Object.keys(by).filter(v => !VERB_ORDER.includes(v)))) {
+    if (!by[v]) continue;
+    const name = (READ[v] || [v, v])[side];
+    h += `<div class="rel">${lineSample(by[v][0].e.family, v)}${esc(name)} (${by[v].length})</div>`;
+    h += by[v].sort((a, b) => natural(a.id, b.id)).map(refRow).join("");
+  }
+  return h || `<div class="small">nothing</div>`;
+}
+function legendHTML() {
+  const kinds = CFG.kindOrder.map(k => `<div class="li">${kindIcon(k, 16)} <b>${k}</b> <span class="n">${KIND_BAND[k].toLowerCase()}</span></div>`).join("");
+  const links = Object.keys(FAM).map(f => `<div class="li">${lineSample(f)} <b style="color:${FAM[f].col}">${FAM[f].name}</b> <span class="n">${FAM[f].verbs}</span></div>`).join("") +
+    `<div class="li">${lineSample("attacks", "contradicts")} <b style="color:#a3133a">attacks</b> <span class="n">contradicts: evidence, a crack</span></div>`;
+  const states = [["assertion", ASSERTION_STATES], ["threat", THREAT_STATES], ["evidence", EVIDENCE_STATES], ["open", ["none"]]]
+    .map(([k, ss]) => `<div class="li" style="flex-wrap:wrap"><span class="n" style="width:64px">${k}</span>${ss.map(s => pill(s)).join(" ")}</div>`).join("");
+  const know = `<div class="li"><span class="n" style="width:64px">assertion</span>${["given", "argued", "measured"].map(knowPill).join(" ")}</div>` +
+    `<div class="small">On the map, a line over a box: orange, measured (evidence that stands reaches it there); dotted, given (taken as given, or chosen).</div>`;
+  return `<div class="legend"><div class="band">KINDS · SHAPE BY KIND, COLOUR BY FAMILY</div>${kinds}<div class="band">LINKS · AN ARROW RUNS FROM THE SOURCE TO THE TARGET</div>${links}` +
+    `<div class="band">COMPUTED STATES · NEVER WRITTEN IN THE FILE</div>${states}<div class="band">KNOWLEDGE</div>${know}</div>`;
+}
+function drawDetail() {
+  const box = document.getElementById("detail");
+  if (!S.sel) {
+    box.innerHTML = `<h2>How to read this page</h2>
+      <p><b>Each box is a node</b> of the graph: one statement. Its shape and colour say its <b>kind</b>; its fill and border say what the engine <b>computes</b> for it: on the chosen place, or its worst over every place it is on.</p>
+      <p>An assertion <b>holds</b>, is <b>not argued yet</b> (it would hold were every gap filled) or <b>fails</b>. A failure from evidence that <b>contradicts</b> it is marked apart (↯), and so is an assertion not argued yet because the place lies <b>beyond its evidence</b> (⌀). A threat is <b>defended</b>, <b>defended on credit</b> (every defender that holds is only given) or <b>undefended</b>. Evidence <b>stands</b>, does not, or is <b>stale</b> (its code changed since it ran, or its review is past its watch) and stops counting.</p>
+      <p>Click a node to read it here, with the engine's reasons place by place; the map then shows its <b>neighbourhood</b> alone. <span class="kbd">/</span> search, <span class="kbd">Enter</span> open the first hit, <span class="kbd">Esc</span> clear. The address keeps the selection, view and place.</p>
+      ${legendHTML()}
+      <p class="small">Graph file: ${esc(D.source)}<br>Places: ${D.places.length}${D.axes.length ? " (" + D.axes.map(a => a.values.length + " " + esc(a.name)).join(" × ") + ", with their boundaries)" : " (no axes)"}.${D.dangling ? `<br>${D.dangling} link(s) name a node not in the file and are left out; the lint reports them.` : ""}</p>`;
+    return;
+  }
+  const n = N.get(S.sel), s = stateOf(n), k = knowOf(n);
+  let h = `<div class="row"><span class="nid">${esc(n.id)}</span><span class="kindchip" style="color:${FAMILY_COL[n.kind] || "#6b6f78"}">${kindIcon(n.kind, 16)} ${esc(n.kind || "no kind")}</span></div>` +
+    `<div class="row" style="margin-top:4px">${pill(s, S.place ? " on " + esc(S.place) : n.live ? " (worst)" : "")} ${knowPill(k)}</div>`;
+  h += `<div class="stmt">${esc(n.statement)}</div>`;
+  h += `<table class="kv"><tr><td>status</td><td>${esc(n.status)} <span class="small">(declared; what holds is computed)</span></td></tr>` +
+    `<tr><td>where</td><td>${esc(n.where)}</td></tr><tr><td>domain</td><td>${n.domain ? esc(n.domain.join(", ")) : `<span class="small">none (on every place)</span>`}</td></tr>` +
+    Object.entries(n.fields).map(([f, v]) => `<tr><td>${esc(f.replace("_", " "))}</td><td>${esc(v)}</td></tr>`).join("") + `</table>`;
+  if (n.live && Object.keys(n.at).length) {
+    h += `<h2>Computed on each place</h2>`;
+    h += gridHTML(p => {
+      const a = n.at[p];
+      if (!a) return { html: "", none: true, title: `${p}: not on this place` };
+      const c = ST[a[0]] || ST.none, bg = c[2] === "url(#hatch)" ? "var(--hatch)" : c[2];
+      return { html: `<span style="color:${c[5]}">${c[0]}</span>`, style: `background:${bg};border-color:${c[3]};border-style:${c[4] ? "dashed" : "solid"}`,
+        title: `${p}: ${c[1]}${a[1] ? ", " + a[1] : ""}` + (a[2].length ? ": " + a[2].join("; ") : "") };
+    }, false);
+    const why = new Map();
+    for (const p of D.places) {
+      const a = n.at[p]; if (!a) continue;
+      const key = a[0] + "|" + (a[1] || "") + "|" + a[2].join("; ") + "|" + (a[3] || []).join(", ");
+      if (!why.has(key)) why.set(key, { a, ps: [] });
+      why.get(key).ps.push(p);
+    }
+    h += `<div class="small">${n.kind === "threat" ? "Its defence" : "What the engine says"}, place by place (its own words):</div><ul class="reasons">`;
+    for (const { a, ps } of why.values()) {
+      const extra = a[0] === "contradicted" ? ` <span class="small">by ${esc(a[3].join(", "))}</span>` : a[0] === "beyond" ? ` <span class="small">its evidence: ${esc(a[3].join(", "))}</span>` : "";
+      h += `<li>${pill(a[0], "", true)} ${a[1] ? knowPill(a[1]) : ""} ${a[2].length ? esc(a[2].join("; ")) : `<span class="small">${esc(ST[a[0]] ? ST[a[0]][1] : a[0])}</span>`}${extra} <span class="small">· on ${esc(ps.length === D.places.length && ps.length > 1 ? "every place" : ps.join(", "))}</span></li>`;
+    }
+    h += `</ul>`;
+  }
+  h += `<div class="row" style="margin-top:8px"><button data-act="hood">Its neighbourhood</button><button data-act="focus">Focus on it</button></div>`;
+  h += `<h2>It rests on</h2>` + relGroups(deps.get(n.id), 0);
+  h += `<h2>Rests on it</h2>` + relGroups(rdeps.get(n.id), 1);
+  box.innerHTML = h;
+}
+document.getElementById("detail").addEventListener("click", ev => {
+  const c = ev.target.closest("[data-place]"); if (c && !c.classList.contains("none")) { S.place = c.dataset.place === S.place ? "" : c.dataset.place; update(); return; }
+  const b = ev.target.closest("[data-act]");
+  if (b) { if (b.dataset.act === "focus") S.view = "focus"; else { S.hood = true; S.view = "map"; document.getElementById("hood").checked = true; } update(); return; }
+  const r = ev.target.closest("[data-id]"); if (r) select(r.dataset.id);
+});
+
+// ---------- the list ----------
+function drawList() {
+  const ns = D.nodes.filter(n => shown(n) && matches(n));
+  document.getElementById("count").textContent = `${ns.length} of ${D.nodes.length}`;
+  document.getElementById("list").innerHTML = ns.map(n =>
+    `<div class="item ${n.id === S.sel ? "sel" : ""}" data-id="${esc(n.id)}" title="${esc(n.statement)}">${pill(stateOf(n), "", true)}${kindIcon(n.kind, 14)}` +
+    `<span class="id">${esc(n.id)}</span><span class="st">${esc(n.statement)}</span></div>`).join("") ||
+    `<div class="small">${D.nodes.length ? "no node passes the filters" : "the graph has no nodes yet"}</div>`;
+}
+document.getElementById("list").addEventListener("click", ev => { const r = ev.target.closest("[data-id]"); if (r) select(r.dataset.id); });
+
+// ---------- glue ----------
+function toolbar(view, buttons, extra) {
+  const bar = document.createElement("div"); bar.className = "toolbar";
+  for (const [label, fn] of buttons) { const b = document.createElement("button"); b.textContent = label; b.addEventListener("click", fn); bar.appendChild(b); }
+  if (extra) bar.appendChild(extra);
+  const p = document.createElement("span"); p.className = "small"; p.textContent = S.place ? `place: ${S.place}` : "every place"; bar.appendChild(p);
+  view.appendChild(bar);
+}
+function hint(s) { document.getElementById("hint").textContent = s; }
+function select(id, reveal) {
+  S.sel = id && N.has(id) ? id : null;
+  if (S.sel && !shown(N.get(S.sel))) { // make the chosen node visible rather than select something hidden
+    const n = N.get(S.sel);
+    if (!n.live) { S.showRetired = true; document.getElementById("retired").checked = true; }
+    S.kinds.add(kindName(n));
+    if (stateOf(n) === "absent") S.place = "";
+    S.states.add(stateOf(n));
+    for (const k of knowSet(n)) S.know.add(k);
+    syncChecks();
+  }
+  update();
+  if (reveal) { const it = document.querySelector("#list .item.sel"); if (it) it.scrollIntoView({ block: "nearest" }); }
+}
+function syncChecks() {
+  document.querySelectorAll("#fKind input").forEach(i => { i.checked = S.kinds.has(i.value); });
+  document.querySelectorAll("#fState input").forEach(i => { i.checked = S.states.has(i.value); });
+  document.querySelectorAll("#fKnow input").forEach(i => { i.checked = S.know.has(i.value); });
+}
+function writeHash() {
+  const p = new URLSearchParams();
+  if (S.sel) p.set("sel", S.sel);
+  if (S.view !== "map") p.set("view", S.view);
+  if (S.place) p.set("place", S.place);
+  if (S.depth !== CFG.depth) p.set("depth", S.depth);
+  if (S.q) p.set("q", S.q);
+  if (!S.hood) p.set("hood", 0);
+  if (S.showRetired) p.set("retired", 1);
+  history.replaceState(null, "", "#" + p.toString());
+}
+function readHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (["map", "focus", "places"].includes(p.get("view"))) S.view = p.get("view");
+  if (p.get("place") && D.places.includes(p.get("place"))) S.place = p.get("place");
+  if (p.get("depth")) S.depth = Math.max(1, Math.min(4, +p.get("depth") || CFG.depth));
+  if (p.get("q")) { S.q = p.get("q"); qBox.value = S.q; }
+  if (p.get("sel") && N.has(p.get("sel"))) S.sel = p.get("sel");
+  S.hood = p.get("hood") !== "0"; document.getElementById("hood").checked = S.hood;
+  S.showRetired = p.get("retired") === "1"; document.getElementById("retired").checked = S.showRetired;
+}
+function update() {
+  placeSel.value = S.place;
+  document.getElementById("placeNote").textContent = S.place ? "Nodes not on this place are hidden; links show only where they count." : "";
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.view === S.view));
+  const view = document.getElementById("view"); view.innerHTML = ""; hideTip();
+  if (S.view === "focus") drawFocus(view); else if (S.view === "places") drawPlaces(view); else drawMap(view);
+  drawList(); drawDetail(); writeHash();
+}
+addEventListener("resize", () => { if (S.view === "map") update(); });
+readHash();
+update();
+</script>
+</body>
+</html>

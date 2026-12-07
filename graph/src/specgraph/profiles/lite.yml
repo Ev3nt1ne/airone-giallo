@@ -1,29 +1,29 @@
 # A specification graph: one file, one line per node and one per edge. `meta` is the schema every tool reads.
-# Profile: lite. Four kinds, four relations, no axes (one place). It grows into the full profile by replacing this
-# meta block with the full one; no node or edge needs to change.
+# Profile: lite. Four kinds, three link families, no axes (one place). It grows into the full profile by replacing
+# this meta block with the full one; no node or edge needs to change.
 meta:
-  version: 1
+  version: 2
   profile: lite
-  # ID families: an ID is FAMILY-NN (id_digits: from 2 to 3 digits), or FAMILY-slug for the families in slug_prefixes
-  # (a slug family also accepts a number).
-  # No rule reads a family: an ID is an address. What a node is, is its `kind`.
+  # ID prefixes: an ID is PREFIX-NN (id_digits: from 2 to 3 digits), or PREFIX-slug for the prefixes in slug_prefixes
+  # (a slug prefix also accepts a number).
+  # No rule reads a prefix: an ID is an address. What a node is, is its `kind`.
   prefixes: [DEC, REQ, ASM, ATK]
   slug_prefixes: [DEC]
   id_digits: [2, 3]
   # The places a node may hold on. None: there is one place, `all`.
   axes: []
-  # What a node is. An assertion carries a `support` and holds or not; a threat is defended or not.
-  assertion_kinds: [requirement, assumption, decision]
-  other_kinds: [threat]
-  supports: [given, chosen, premises, satisfier]
-  # Kinds that say where they hold, once axes are declared.
-  domain_kinds: [requirement, assumption, decision, threat]
-  # Which kinds each relation may join. `assertion` stands for every assertion kind.
-  relations:
-    requires:  {from: [assertion], to: [requirement, assumption, decision]}
-    satisfies: {from: [decision, requirement], to: [requirement]}
-    mitigates: {from: [decision, requirement], to: [threat]}
-    obstructs: {from: [threat], to: [requirement]}
+  # The kinds this graph uses, from the method's eight.
+  kinds: [requirement, decision, assumption, threat]
+  # Which kinds each link family may join. Tokens: a kind; `assertion`; `footing` (requirement, decision, assumption);
+  # `assumption.agent` or `assumption.world` by `about`. The verb is derived, never stored (shown after each row).
+  families:
+    needs-all:
+      - {from: [assertion], to: [footing]}                    # requires: every premise must hold
+    needs-one:
+      - {from: [decision], to: [requirement, assumption.agent]}   # satisfies: one is enough
+    attacks:
+      - {from: [threat], to: [requirement, assumption.agent]} # obstructs: holds only where the threat is defended
+      - {from: [footing], to: [threat]}                       # defends: the threat is defended where one defender holds
   # How a node's `where` is resolved: short names for documents, and how sections and IDs are written.
   where_aliases: {}
   where_forms:
@@ -36,5 +36,9 @@ meta:
   # Single nodes that need no edge, each with its reason; kinds still being linked (the list only shrinks).
   orphan_ok: {}
   orphan_exempt: []
+  # Single decisions that stand on no premise, each with its reason (W12 then leaves them out).
+  premise_ok: {}
+  # Path prefixes the batch's sweep by ID leaves out.
+  sweep_skip: []
 nodes: []
 edges: []

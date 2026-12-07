@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="356" viewBox="0 0 900 356" role="img" aria-labelledby="t">
+  <title id="t">Two tests on an assumption: can someone act to make it false (agent or world), and could evidence settle it</title>
+<defs>
+  <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fff"/><rect width="3" height="7" fill="#e2ddcf"/></pattern>
+  <marker id="m-all" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#14161b"/></marker>
+  <marker id="m-one" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M1 1 L9 5 L1 9 Z" fill="#fff" stroke="#0e7c86" stroke-width="1.5" stroke-linejoin="round"/></marker>
+  <marker id="m-bnd" viewBox="0 0 6 14" refX="5.5" refY="7" markerUnits="userSpaceOnUse" markerWidth="6" markerHeight="14" orient="auto"><path d="M0.5 1 H5 V13 H0.5" fill="none" stroke="#c06a00" stroke-width="1.8"/></marker>
+  <marker id="m-att" viewBox="0 0 10 14" refX="9" refY="7" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="13" orient="auto"><path d="M8 0 V14" stroke="#a3133a" stroke-width="3.2"/></marker>
+  <marker id="m-big" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#14161b"/></marker>
+  <marker id="m-grey" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#9a9ca2"/></marker>
+</defs>
+<style>
+  text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+  .nt { font-size: 13px; font-weight: 600; fill: #14161b; }
+  .na { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10.5px; fill: #474b54; }
+  .el { font-size: 11.5px; fill: #474b54; font-style: italic; }
+  .lab { font-size: 12px; fill: #474b54; }
+  .labb { font-size: 13px; font-weight: 700; fill: #14161b; }
+  .head { font-size: 14px; font-weight: 700; fill: #14161b; }
+  .band { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+  .pill { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10.5px; font-weight: 600; }
+  .halo { paint-order: stroke; stroke-width: 4px; stroke-linejoin: round; }
+</style>
+  <rect width="900" height="356" fill="#ffffff"/>
+  <rect x="20" y="62" width="270" height="48" rx="24.0" fill="#f1efe7" stroke="#14161b" stroke-width="1.7"/>
+  <text x="155.0" y="91.0" class="labb" text-anchor="middle" >Can someone act to make it false?</text>
+  <path d="M290 76 C320 76 320 46 346 46" fill="none" stroke="#14161b" stroke-width="2.2" marker-end="url(#m-all)"/>
+  <path d="M290 96 C320 96 320 126 346 126" fill="none" stroke="#14161b" stroke-width="2.2" marker-end="url(#m-all)"/>
+  <text x="312" y="52" class="el" text-anchor="start" >yes</text>
+  <text x="312" y="126" class="el" text-anchor="start" >no</text>
+  <rect x="350" y="14" width="530" height="66" rx="9" fill="#fff" stroke="#178a5a" stroke-width="1.7"/>
+  <text x="364" y="36" class="nt" style="fill:#178a5a">about: agent</text>
+  <text x="364" y="56" class="lab" text-anchor="start" >an outside agent&#x27;s behaviour, an adversary included;</text>
+  <text x="364" y="73" class="lab" text-anchor="start" >threats may obstruct it, and a decision may satisfy it (incentives)</text>
+  <rect x="350" y="94" width="530" height="66" rx="9" fill="#fff" stroke="#178a5a" stroke-width="1.7"/>
+  <text x="364" y="116" class="nt" style="fill:#178a5a">about: world</text>
+  <text x="364" y="136" class="lab" text-anchor="start" >how the world is; no threat applies:</text>
+  <text x="364" y="153" class="lab" text-anchor="start" >only evidence can show it false</text>
+  <rect x="20" y="232" width="270" height="48" rx="24.0" fill="#f1efe7" stroke="#14161b" stroke-width="1.7"/>
+  <text x="155.0" y="261.0" class="labb" text-anchor="middle" >Could some evidence settle it?</text>
+  <path d="M290 246 C320 246 320 216 346 216" fill="none" stroke="#14161b" stroke-width="2.2" marker-end="url(#m-all)"/>
+  <path d="M290 266 C320 266 320 296 346 296" fill="none" stroke="#14161b" stroke-width="2.2" marker-end="url(#m-all)"/>
+  <text x="312" y="222" class="el" text-anchor="start" >yes</text>
+  <text x="312" y="296" class="el" text-anchor="start" >no</text>
+  <rect x="350" y="184" width="530" height="66" rx="9" fill="#fff" stroke="#178a5a" stroke-width="1.7"/>
+  <text x="364" y="206" class="nt" style="fill:#178a5a">settleable: falsifiable</text>
+  <text x="364" y="226" class="lab" text-anchor="start" >a test, a run, a paper or a proof could show it false</text>
+  <rect x="350" y="264" width="530" height="66" rx="9" fill="#fff" stroke="#178a5a" stroke-width="1.7"/>
+  <text x="364" y="286" class="nt" style="fill:#178a5a">settleable: trust</text>
+  <text x="364" y="306" class="lab" text-anchor="start" >nothing can settle it: it is trusted, never measured</text>
+</svg>

@@ -6,25 +6,34 @@ graph file's one-line entries (one node or one edge per line, in YAML flow style
     - {op: add_node, after: ID, line: "{id: ..., ...}"}        inserted after node ID's line
     - {op: set_statement, id: ID, statement: "..."}
     - {op: set_domain, id: ID, domain: "[Z2.PROD]"}           the node's domain, written as in the graph file
-    - {op: set_fields, id: ID, fields: "kind: goal, support: satisfier"}   inserted after the node's `id`
+    - {op: set_fields, id: ID, fields: "status: retired, retired_by: EVD-03"}   inserted after the node's `id`
     - {op: drop_status, id: ID}                               the node becomes active
     - {op: set_status, id: ID, status: candidate}
-    - {op: remove_edge, from: A, type: T, to: B}
-    - {op: add_edge, after_edge: [A, T, B], line: "{from: ..., type: ..., to: ..., why: \"...\"}"}
+    - {op: remove_edge, from: A, family: F, to: B}
+    - {op: add_edge, after_edge: [A, F, B], line: "{from: ..., family: ..., to: ..., why: \"...\"}"}
     - {op: replace_text, old: "...", new: "..."}              an exact text, found once (the meta block)
 
-The preview prints the lint's verdict on the changed copy (fingerprints refreshed), every node whose outcome changes
-on some place, the batch's TIER, and the cascade (--what-if) of each node the batch touches. A batch with
-`whatif: false` (a schema change touching most nodes) instead compares, node by node, whether the engine reads it as
-needing a satisfier, before and after.
+The preview prints, on a changed copy (fingerprints refreshed):
+  1. the lint's verdict;
+  2. every node whose outcome changes on some place, the batch's REVIEW LEVEL, the review occasions, the review owed
+     to the nodes that still do not hold where something they rest on newly holds (the cascade's "not counted"),
+     the stale evidence before and after, and the contradictions the batch changes or touches;
+  3. what each change leaves missing, beside the change: every link it removes (with its `why`), every link it sets
+     aside by retiring an end, every `requires` left pointing at a node it retires (which the engine still reads),
+     every node it touches that W12 lists; and, for each node it adds or restates, its legs from `reach`;
+  4. the cascade (--what-if) of each node the batch touches;
+  5. the sweep by ID: for each node whose outcome or statement the batch changes, the documents and the node
+     statements that name it (exact ID, never a prefix), where prose restating it may now be stale.
+A batch with `whatif: false` (a schema change touching most nodes) replaces section 4 with a comparison, node by
+node, of whether the engine reads it as needing a satisfier, before and after.
 
-The tier is read from the operations and the outcomes, never declared:
-    A  additive: only new nodes, none a decision, and edges that each touch a new node; no existing node changes
+The review level is read from the operations and the outcomes, never declared:
+    A  additive: only new nodes, none a decision, and links that each touch a new node; no existing node changes
        outcome on any place. Nothing decided can move, so it may be applied directly (--apply --additive).
-    B  neutral links: only new `verified-by`, `evidenced-by` or `awaits` edges between existing nodes, and no
-       outcome moves. Harmless to the argument, but each says something about content: confirm them as one list.
-    -  everything else (an existing node's statement, domain, kind, support or status; an edge removed; a node
-       retired; a new decision; any outcome that moves): review this change on its own before applying it.
+    B  neutral links: only new `backs` or `awaits` links between existing nodes, and no outcome moves. Harmless to
+       the argument, but each says something about content: confirm them as one list.
+    C  everything else (an existing node's statement, domain, kind, attributes or status; a link removed; a node
+       retired; a new decision; any outcome that moves): review this change alone before applying it.
 """
 import io
 import re
@@ -36,24 +45,25 @@ from pathlib import Path
 
 import yaml
 
-from .engine import read_as_logic
-from .lint import report_cascade, run_lint, summary_lines, where_root
-from .graph_file import fix_fingerprints, load, read_graph_file
+from .engine import edge_verb, read_as_logic
+from .evidence import Git
+from .graph_file import GONE, fix_fingerprints, load, read_graph_file
+from .lint import report_cascade, run_lint, summary_lines, unpremised, where_root
 from . import view
 
-NEUTRAL_EDGES = ("verified-by", "evidenced-by", "awaits")
+NEUTRAL_VERBS = ("backs", "awaits")
 
-TIER_TEXT = {
-    "A": "A, additive: new nodes (none a decision) and edges touching them, no existing outcome moves; "
+REVIEW_TEXT = {
+    "A": "review A, additive: new nodes (none a decision) and links touching them, no existing outcome moves; "
          "it may be applied directly (--apply --additive) and reported.",
-    "B": "B, neutral links between existing nodes: confirm them as one list, then --apply.",
-    "-": "review: this change can move what was decided; review it on its own, then --apply and compare the "
-         "actual change with this preview.",
+    "B": "review B, neutral links between existing nodes: confirm them as one list, then --apply.",
+    "C": "review C, each change alone: this change can move what was decided; review it on its own, then --apply "
+         "and compare the actual change with this preview.",
 }
 
 
-def edge_re(a, t, b):
-    return re.compile(r"^  - \{from: " + re.escape(a) + r", type: " + re.escape(t) + r", to: " + re.escape(b)
+def edge_re(a, f, b):
+    return re.compile(r"^  - \{from: " + re.escape(a) + r", family: " + re.escape(f) + r", to: " + re.escape(b)
                       + r"[,}]")
 
 
@@ -103,7 +113,7 @@ def apply_ops(text, ops):
         elif k == "set_status":
             sub(op["id"], r"status: [a-z]+", lambda m: "status: " + op["status"], "status")
         elif k == "remove_edge":
-            del lines[find(edge_re(op["from"], op["type"], op["to"]), f"edge {op}")]
+            del lines[find(edge_re(op["from"], op["family"], op["to"]), f"edge {op}")]
         elif k == "add_edge":
             i = find(edge_re(*op["after_edge"]), f"edge {op['after_edge']}")
             lines.insert(i + 1, "  - " + op["line"])
@@ -112,10 +122,18 @@ def apply_ops(text, ops):
     return "\n".join(lines)
 
 
-def outcomes(path):
+def logic_of(path, root=None):
+    """The engine's reading of a graph file, evidence judged in the repository holding `root`."""
     data = read_graph_file(Path(path))
-    lg = read_as_logic(data["meta"], data["nodes"], data["edges"])
+    return read_as_logic(data["meta"], data["nodes"], data["edges"], root=root), data
+
+
+def outcomes(lg):
     return {(n, e): view.outcome(lg, n, e)[0] for e in lg.elements for n in lg.at(e)[0]}
+
+
+def ids_in(line):
+    return set(re.findall(r"(?:id|from|to): ([A-Za-z0-9-]+)", line))
 
 
 def touched(ops):
@@ -125,37 +143,42 @@ def touched(ops):
             if key in op and op["op"] not in ("add_node", "replace_text"):
                 ids.add(op[key])
         if op["op"] in ("add_node", "add_edge"):
-            ids |= set(re.findall(r"(?:id|from|to): ([A-Za-z0-9-]+)", op["line"]))
+            ids |= ids_in(op["line"])
     return sorted(ids)
 
 
-def tier(ops, moved_ids, new_text):
-    """'A', 'B' or '-', from the operations, the ids whose outcome the preview moved, and the graph file as it would
-    be (to read each new node's kind)."""
-    kinds = {op["op"] for op in ops}
-    new_nodes = set()
+def new_node_ids(ops):
+    out = []
     for op in ops:
         if op["op"] == "add_node":
             m = re.search(r"\{id: ([A-Za-z0-9-]+),", op["line"])
             if m:
-                new_nodes.add(m.group(1))
+                out.append(m.group(1))
+    return out
+
+
+def review_level(ops, moved_ids, after_nodes):
+    """'A', 'B' or 'C', from the operations, the ids whose outcome the preview moved, and the nodes as they would be
+    ({id: node}, to read each new node's kind and each new link's verb)."""
+    kinds = {op["op"] for op in ops}
+    new_nodes = set(new_node_ids(ops))
     if kinds <= {"add_node", "add_edge"} and new_nodes:
-        for nid in new_nodes:
-            line = next((l for l in new_text.split("\n") if node_re(nid).search(l)), "")
-            if re.search(r"kind: decision\b", line):
-                return "-"
+        if any(after_nodes.get(nid, {}).get("kind") == "decision" for nid in new_nodes):
+            return "C"
         for op in ops:
-            if op["op"] == "add_edge":
-                ends = set(re.findall(r"(?:from|to): ([A-Za-z0-9-]+)", op["line"]))
-                if not ends & new_nodes:
-                    return "-"
-        return "A" if set(moved_ids) <= new_nodes else "-"
+            if op["op"] == "add_edge" and not ids_in(op["line"]) & new_nodes:
+                return "C"
+        return "A" if set(moved_ids) <= new_nodes else "C"
     if kinds == {"add_edge"}:
         for op in ops:
-            if not re.search(r"type: (" + "|".join(NEUTRAL_EDGES) + r")\b", op["line"]):
-                return "-"
-        return "B" if not moved_ids else "-"
-    return "-"
+            try:
+                e = yaml.safe_load(op["line"])
+            except yaml.YAMLError:
+                return "C"
+            if not isinstance(e, dict) or edge_verb(after_nodes, e) not in NEUTRAL_VERBS:
+                return "C"
+        return "B" if not moved_ids else "C"
+    return "C"
 
 
 def review_occasions(before, after):
@@ -167,6 +190,36 @@ def review_occasions(before, after):
         if o == "holds" and before.get((n, e), "absent") != "holds" and e in undefended:
             out.setdefault(n, []).append(e)
     return {n: sorted(es) for n, es in out.items()}
+
+
+def rest_on_new_holds(before, after, lg):
+    """{node: {(newly holding node, place)}}: the nodes that do not hold after the batch on a place where something
+    they rest on, directly or through other nodes that do not hold, newly holds or is newly defended there. A change
+    that makes a premise hold is where a node resting on the wrong premise shows: such nodes are what the cascade
+    lists as "rest on it but did not hold there before (not counted)", and each is owed a review."""
+    good = ("holds", "defended", "defended on credit")
+    out = {}
+    for e in lg.elements:
+        new = {n for (n, p), o in after.items() if p == e and o in good and before.get((n, p)) not in good}
+        if not new:
+            continue
+        _, rel = lg.at(e)
+        up = {}
+        for frm, to in rel.get("requires", []):
+            up.setdefault(to, set()).add(frm)
+        for verb in ("satisfies", "defends", "obstructs"):
+            for frm, to in rel.get(verb, []):
+                up.setdefault(frm, set()).add(to)
+        for start in sorted(new):
+            seen, todo = set(), [start]
+            while todo:
+                for d in up.get(todo.pop(), ()):
+                    if d not in seen and d not in new and after.get((d, e)) not in good \
+                            and (lg.is_assertion(d) or lg.kind(d) == "threat"):
+                        seen.add(d)
+                        todo.append(d)
+                        out.setdefault(d, set()).add((start, e))
+    return out
 
 
 def moved_outcomes(before, after):
@@ -185,7 +238,250 @@ def print_moved(moved):
             print(f"   {n:<24} {change} on {', '.join(sorted(es))}")
 
 
-def lint_file(path, root, today=None):
+def print_review_owed(found, after):
+    if not found:
+        return
+    print(f"   review owed (not counted by the cascade): {len(found)} node(s) still do not hold where something they "
+          f"rest on newly holds; does each rest on the right premise?")
+    for nid in sorted(found):
+        starts = sorted({s for s, _ in found[nid]})
+        places = sorted({p for _, p in found[nid]})
+        outs = sorted({after.get((nid, p)) for p in places})
+        print(f"     {nid:<24} {', '.join(outs)} on {len(places)} place(s), resting on {', '.join(starts)}")
+
+
+def contradictions(lg, data):
+    """{(evidence, assertion): (places where the link counts, places where the evidence stands, so the assertion
+    fails there)}."""
+    out = {}
+    for e in data["edges"]:
+        if edge_verb(lg.byid, e) != "contradicts":
+            continue
+        x, a = e["from"], e["to"]
+        counts = sorted(p for p in lg.elements if (x, a) in lg.at(p)[1].get("contradicts", []))
+        out[(x, a)] = (counts, [p for p in counts if x in lg.contradicted(a, p)[0]])
+    return out
+
+
+def print_contradictions(ops, c0, c1):
+    """The contradictions the batch changes, and those on a node it touches, before and after. Silent when neither
+    graph has one."""
+    if not c0 and not c1:
+        return
+    ids = set(touched(ops))
+    keys = sorted(k for k in c0.keys() | c1.keys() if c0.get(k) != c1.get(k) or set(k) & ids)
+    print(f"   contradictions (evidence that stands and contradicts an assertion, which fails there): {len(c0)} "
+          f"link(s) before, {len(c1)} after; {len(keys)} changed by the batch or on a node it touches")
+
+    def said(c):
+        if c is None:
+            return "no such link"
+        counts, sure = c
+        return (f"fails on {', '.join(sure)}" if sure else "fails nowhere") + (
+            f" (counts but does not stand on {', '.join(p for p in counts if p not in sure)})"
+            if len(sure) < len(counts) else "")
+    for x, a in keys:
+        b, f = c0.get((x, a)), c1.get((x, a))
+        word = "new" if b is None else "removed" if f is None else "unchanged" if b == f else "moved"
+        print(f"     {x} contradicts {a} [{word}]: before, {said(b)}; after, {said(f)}")
+
+
+def edge_key(e):
+    return (e["from"], e.get("family"), e["to"], tuple(e.get("domain") or ()))
+
+
+def op_label(op):
+    """One line naming an operation, as the preview prints it."""
+    k = op["op"]
+    if k == "remove_edge":
+        return f"{k} {op['from']} {op['family']} {op['to']}"
+    if k in ("add_node", "add_edge"):
+        return f"{k} {op['line'][:90]}"
+    if k == "replace_text":
+        return f"replace_text {op['old'][:60]!r}"
+    return f"{k} {op['id']}" + (f" -> {op['status']}" if k == "set_status" else "")
+
+
+MISSING_KINDS = ("removed", "stopped", "blocks", "w12")
+
+
+def status_set(op):
+    """The node whose status the operation sets, or None."""
+    if op["op"] in ("set_status", "drop_status"):
+        return op["id"]
+    if op["op"] == "set_fields" and re.search(r"\bstatus:", op["fields"]):
+        return op["id"]
+    return None
+
+
+def missing(ops, before, after):
+    """What each operation leaves missing, read from the graph before and after the whole batch (each a dict with
+    meta, nodes and edges), each put beside the operation that did it:
+      removed  every link the batch removes;
+      stopped  every link the engine stops reading because the batch retires an end of it: any link from such a
+               node, and any but `requires` to one (a link counts only where both ends are present, save `requires`);
+      blocks   every `requires` link to a node the batch retires: the engine keeps reading it, so its source cannot
+               hold where it counts (not argued yet at best);
+      w12      every node the batch touches that W12 lists after it, once, beside the operation that removed one of
+               its premises, else the first that touches it, with "listed before", "newly listed" or "a new node".
+    Returns ([(op, {kind: [...]})], rest), rest holding what no single operation accounts for."""
+    w0 = set(unpremised(before["meta"], before["nodes"], before["edges"]))
+    w1 = set(unpremised(after["meta"], after["nodes"], after["edges"]))
+    keys_after = {edge_key(e) for e in after["edges"]}
+    status0 = {n["id"]: n.get("status", "active") for n in before["nodes"]}
+    status1 = {n["id"]: n.get("status", "active") for n in after["nodes"]}
+    byid1 = {n["id"]: n for n in after["nodes"]}
+    retired = {nid for nid, s in status1.items() if s in GONE and status0.get(nid, "active") not in GONE}
+    out = [(op, {k: [] for k in MISSING_KINDS}) for op in ops]
+    rest = {k: [] for k in MISSING_KINDS}
+    for e in before["edges"]:
+        if edge_key(e) not in keys_after:
+            by = [f for op, f in out if op["op"] == "remove_edge"
+                  and (op["from"], op["family"], op["to"]) == (e["from"], e.get("family"), e["to"])]
+            (by[0] if by else rest)["removed"].append(dict(e, verb=edge_verb({n["id"]: n for n in before["nodes"]},
+                                                                             e)))
+        elif retired & {e["from"], e["to"]}:
+            end = e["from"] if e["from"] in retired else e["to"]
+            v = edge_verb(byid1, e)
+            kind = "blocks" if v == "requires" and end == e["to"] else "stopped"
+            by = [f for op, f in out if status_set(op) == end]
+            (by[0] if by else rest)[kind].append(dict(e, verb=v, end=end, status=status1[end],
+                                                      source=byid1.get(e["from"], {}).get("kind")))
+    existed = set(status0)
+
+    def how(nid):
+        return "listed before" if nid in w0 else "newly listed" if nid in existed else "a new node"
+
+    seen = set()
+    for first in (True, False):
+        for op, f in out:
+            if first and not (op["op"] == "remove_edge" and op["family"] == "needs-all"):
+                continue
+            for nid in touched([op]):
+                if nid in w1 and nid not in seen and (not first or nid == op["from"]):
+                    f["w12"].append((nid, how(nid)))
+                    seen.add(nid)
+    rest["w12"] = [(nid, how(nid)) for nid in sorted(w1 - w0 - seen)]
+    return out, rest
+
+
+def blocked_text(source_kind):
+    """What a `requires` link to a retired node does to its source, by what the source is."""
+    if source_kind == "evidence":
+        return "cannot stand where it counts"
+    return "cannot hold where it counts (not argued yet at best)"
+
+
+def print_missing(out, rest):
+    def lines(f):
+        for e in f["removed"]:
+            yield f"removes {e['from']} {e['verb'] or e.get('family')} {e['to']}" + (
+                f" (why: {e['why']})" if e.get("why") else "")
+        for e in f["stopped"]:
+            yield f"stops counting: {e['from']} {e['verb']} {e['to']} ({e['end']} {e['status']} by the batch)"
+        for e in f["blocks"]:
+            yield (f"still counts: {e['from']} requires {e['to']}, {e['status']} by the batch; the engine keeps the "
+                   f"link, so {e['from']} {blocked_text(e['source'])}")
+        for nid, how in f["w12"]:
+            yield f"W12 {nid}: a chosen decision that states no premise after the batch ({how})"
+    total = 0
+    for i, (op, f) in enumerate(out, 1):
+        ls = list(lines(f))
+        total += len(ls)
+        if ls:
+            print(f"   op {i}, {op_label(op)}")
+            for line in ls:
+                print(f"      {line}")
+    ls = list(lines(rest))
+    total += len(ls)
+    if ls:
+        print("   the batch as a whole (no single operation accounts for these)")
+        for line in ls:
+            print(f"      {line}")
+    if not total:
+        print("   nothing: no link removed, set aside or left pointing at a retired node, and no node it touches is a "
+              "chosen decision without a premise")
+
+
+def added_or_restated(ops):
+    """The nodes a batch adds or restates, in the order the operations name them: where its reach is asked."""
+    out = []
+    for op in ops:
+        nid = new_node_ids([op])[0] if op["op"] == "add_node" and new_node_ids([op]) else \
+            op.get("id") if op["op"] == "set_statement" else None
+        if nid and nid not in out:
+            out.append(nid)
+    return out
+
+
+def print_reach_of_new(ops, lg, data):
+    """For each node the batch adds or restates, its legs from `reach` after the batch (what satisfies or defends a
+    node it is linked to, shares a place with it, and is not linked to it: the links the engine cannot make up)."""
+    ids = added_or_restated(ops)
+    if not ids:
+        return
+    byid = {n["id"]: n for n in data["nodes"]}
+    print("   reach of each node added or restated (each a link to make, or a reason to leave it out):")
+    for nid in ids:
+        if nid not in lg.live:
+            print(f"     {nid}: {byid.get(nid, {}).get('status', 'not in the graph')} by the batch, so it reaches "
+                  "nothing")
+            continue
+        hits = view.reach(lg, byid, data["edges"], nid)
+        legs = [h for h in hits if h["group"] == 0 and h["shares"]]
+        print(f"     {nid}: {len(legs)} leg(s) of what it is linked to, not linked to it"
+              + (f"; {len(hits) - len(legs)} more node(s) once applied: reach {nid}" if len(hits) > len(legs) else ""))
+        for h in legs:
+            print(f"       {h['id']:<26} {view.short(byid[h['id']].get('statement', ''), 80)}")
+            for _, text in h["paths"]:
+                print(f"       {'':<26} {text}")
+
+
+def id_re(nid):
+    return re.compile(r"(?<![A-Za-z0-9-])" + re.escape(nid) + r"(?![A-Za-z0-9-])")
+
+
+def sweep_files(root, skip=()):
+    """The Markdown files the sweep reads, relative to root: git's tracked ones, or every one under root where git
+    cannot list them; less those under a prefix of `meta.sweep_skip`. git lists the names NUL-separated (`-z`), so a
+    name with characters outside ASCII comes unquoted, as it is on disk."""
+    code, out = Git(root)("ls-files", "-z", "--", "*.md")
+    files = out.split("\0") if code == 0 else [str(p.relative_to(root)) for p in Path(root).rglob("*.md")]
+    return sorted(f for f in files if f and not f.startswith(tuple(skip)) and (Path(root) / f).is_file())
+
+
+def sweep(ids, after, root):
+    """{id: ([(file, count)], [node ids whose statement names it])}: where each id is named in the documents and in
+    the other nodes' statements after the batch."""
+    skip = [str(s) for s in (after["meta"].get("sweep_skip") or [])]
+    texts = {f: (Path(root) / f).read_text(encoding="utf-8", errors="replace") for f in sweep_files(root, skip)}
+    out = {}
+    for nid in ids:
+        rx = id_re(nid)
+        files = [(f, len(rx.findall(t))) for f, t in texts.items() if rx.search(t)]
+        named = sorted(n["id"] for n in after["nodes"] if n["id"] != nid and rx.search(str(n.get("statement", ""))))
+        out[nid] = (files, named)
+    return out
+
+
+def print_sweep(moved, before, after, root):
+    said0 = {n["id"]: n.get("statement") for n in before["nodes"]}
+    restated = {n["id"] for n in after["nodes"] if n["id"] in said0 and said0[n["id"]] != n.get("statement")}
+    ids = sorted(set(moved) | restated)
+    found = sweep(ids, after, root)
+    hit = {nid: v for nid, v in found.items() if v[0] or v[1]}
+    print(f"5. where the changed nodes are named (the sweep by ID, for review: prose that restates an outcome or a "
+          f"statement may now be stale): {len(ids)} node(s) changed, {len(hit)} named somewhere")
+    for nid in ids:
+        files, named = found[nid]
+        if not files and not named:
+            continue
+        what = ", ".join(w for w, on in (("outcome", nid in moved), ("statement", nid in restated)) if on)
+        print(f"   {nid} ({what}): " + ", ".join(f"{f} {c}" for f, c in files)
+              + (("; " if files else "") + f"in statements: {', '.join(named)}" if named else ""))
+
+
+def lint_file(path, root, today=None, git_root=None):
     meta, nodes, edges = load(path)
     return run_lint(meta, nodes, edges, root=root, today=today), nodes, edges
 
@@ -206,11 +502,14 @@ def run(batch_path, graph_path, root=None, apply=False, additive=False, today=No
     if additive:
         with tempfile.TemporaryDirectory() as d:
             copy = _fixed_copy(d, new_text)
-            before, after = outcomes(graph_path), outcomes(copy)
+            lg0, _ = logic_of(graph_path, root)
+            lg1, data1 = logic_of(copy, root)
+        before, after = outcomes(lg0), outcomes(lg1)
         moved_ids = {k[0] for k in set(before) | set(after) if before.get(k, "absent") != after.get(k, "absent")}
-        t = tier(ops, moved_ids, new_text)
-        if t != "A":
-            raise BatchError(f"--additive refused: the preview reads this batch as tier {t}, not A ({TIER_TEXT[t]})")
+        level = review_level(ops, moved_ids, {n["id"]: n for n in data1["nodes"]})
+        if level != "A":
+            raise BatchError(f"--additive refused: the preview reads this batch as review {level}, not A "
+                             f"({REVIEW_TEXT[level]})")
     if apply:
         graph_path.write_text(new_text, encoding="utf-8")
         res, nodes, _ = lint_file(graph_path, root, today)   # before the fix: L-6 names the changed statements
@@ -227,39 +526,50 @@ def run(batch_path, graph_path, root=None, apply=False, additive=False, today=No
         verdict = [f"ERROR {e}" for e in res.errors] + [summary_lines(res, len(nodes), len(edges))[-1]]
         print(f"batch {batch.get('name', batch_path)}: {len(ops)} operations")
         print("1. the lint on the changed copy:\n   " + "\n   ".join(verdict))
-        before, after = outcomes(graph_path), outcomes(copy)
+        lg0, data0 = logic_of(graph_path, root)
+        lg1, data1 = logic_of(copy, root)
+        before, after = outcomes(lg0), outcomes(lg1)
         moved = moved_outcomes(before, after)
         print_moved(moved)
-        t = tier(ops, set(moved), new_text)
-        print(f"   tier {TIER_TEXT[t]}")
+        level = review_level(ops, set(moved), {n["id"]: n for n in data1["nodes"]})
+        print(f"   {REVIEW_TEXT[level]}")
         occasions = review_occasions(before, after)
         if occasions:
             print(f"   review occasions: {len(occasions)} node(s) newly hold where a threat is undefended")
             for n, es in sorted(occasions.items()):
                 print(f"     {n:<24} on {', '.join(es)}")
+        print_review_owed(rest_on_new_holds(before, after, lg1), after)
+        if lg0.stale or lg1.stale:
+            print(f"   stale evidence (read as absent): before {', '.join(sorted(lg0.stale)) or 'none'}; "
+                  f"after {', '.join(sorted(lg1.stale)) or 'none'}")
+        print_contradictions(ops, contradictions(lg0, data0), contradictions(lg1, data1))
+        print("3. what each change leaves missing: the links it removes, sets aside, or leaves pointing at a node it "
+              "retires; the nodes it touches that W12 lists (a chosen decision that states no premise)")
+        print_missing(*missing(ops, data0, data1))
+        print_reach_of_new(ops, lg1, data1)
         if batch.get("whatif", True) is False:
-            def readings(path):
-                r = read_graph_file(path)
-                lg = read_as_logic(r["meta"], r["nodes"], r["edges"])
-                return {n: lg.needs_satisfier(n) for n in lg.live}
-            r0, r1 = readings(graph_path), readings(copy)
+            r0 = {n: lg0.needs_satisfier(n) for n in lg0.live}
+            r1 = {n: lg1.needs_satisfier(n) for n in lg1.live}
             differ = sorted(n for n in r0.keys() | r1.keys() if r0.get(n) != r1.get(n))
-            print(f"3. the engine's reading of each live node (needs a satisfier or not): {len(r0)} before, "
+            print(f"4. the engine's reading of each live node (needs a satisfier or not): {len(r0)} before, "
                   f"{len(r1)} after; differ on {differ or 'none'}")
-            return 0
-        print("3. --what-if on the changed copy, for each node the batch touches")
-        for nid in touched(ops):
-            if nid not in res.byid:
-                continue
-            body = [f"=== WHAT-IF: {nid} is revised/retired ===", f"    ({res.byid[nid]['statement']})"]
-            body += report_cascade(res.logic, [nid])
-            print("   " + "\n   ".join(body))
+        else:
+            print("4. --what-if on the changed copy, for each node the batch touches")
+            for nid in touched(ops):
+                if nid not in res.byid:
+                    continue
+                body = [f"=== WHAT-IF: {nid} is revised/retired ===", f"    ({res.byid[nid]['statement']})"]
+                body += report_cascade(res.logic, [nid])
+                print("   " + "\n   ".join(body))
+        print_sweep(set(moved), data0, data1, root)
     return 0
 
 
 def actual(rev, graph_path):
     """The change a past batch made: outcomes on every place, the graph file at a git revision against the working
-    file, printed as the preview prints its section 2, so the two can be compared line by line."""
+    file, printed as the preview prints its section 2, so the two can be compared line by line. A version 1 file at
+    the revision is read through the converter."""
+    from .history import as_version_2
     graph_path = Path(graph_path).resolve()
     top = subprocess.run(["git", "-C", str(graph_path.parent), "rev-parse", "--show-toplevel"], capture_output=True,
                          text=True, check=True).stdout.strip()
@@ -269,8 +579,10 @@ def actual(rev, graph_path):
     with tempfile.TemporaryDirectory() as d:
         old = Path(d) / "graph.yml"
         old.write_text(old_text, encoding="utf-8")
-        before, after = outcomes(old), outcomes(graph_path)
-    print_moved(moved_outcomes(before, after))
+        data, _ = as_version_2(read_graph_file(old))
+    lg0 = read_as_logic(data["meta"], data["nodes"], data["edges"], root=graph_path.parent, rev=rev)
+    lg1, _ = logic_of(graph_path, graph_path.parent)
+    print_moved(moved_outcomes(outcomes(lg0), outcomes(lg1)))
     return 0
 
 

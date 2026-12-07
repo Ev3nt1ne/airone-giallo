@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="300" viewBox="0 0 900 300" role="img" aria-labelledby="t">
+  <title id="t">Opens: a missing argument leaves a node not argued yet; a missing measurement leaves it not measured</title>
+<defs>
+  <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fff"/><rect width="3" height="7" fill="#e2ddcf"/></pattern>
+  <marker id="m-all" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#14161b"/></marker>
+  <marker id="m-one" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M1 1 L9 5 L1 9 Z" fill="#fff" stroke="#0e7c86" stroke-width="1.5" stroke-linejoin="round"/></marker>
+  <marker id="m-bnd" viewBox="0 0 6 14" refX="5.5" refY="7" markerUnits="userSpaceOnUse" markerWidth="6" markerHeight="14" orient="auto"><path d="M0.5 1 H5 V13 H0.5" fill="none" stroke="#c06a00" stroke-width="1.8"/></marker>
+  <marker id="m-att" viewBox="0 0 10 14" refX="9" refY="7" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="13" orient="auto"><path d="M8 0 V14" stroke="#a3133a" stroke-width="3.2"/></marker>
+  <marker id="m-big" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#14161b"/></marker>
+  <marker id="m-grey" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#9a9ca2"/></marker>
+</defs>
+<style>
+  text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+  .nt { font-size: 13px; font-weight: 600; fill: #14161b; }
+  .na { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10.5px; fill: #474b54; }
+  .el { font-size: 11.5px; fill: #474b54; font-style: italic; }
+  .lab { font-size: 12px; fill: #474b54; }
+  .labb { font-size: 13px; font-weight: 700; fill: #14161b; }
+  .head { font-size: 14px; font-weight: 700; fill: #14161b; }
+  .band { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+  .pill { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10.5px; font-weight: 600; }
+  .halo { paint-order: stroke; stroke-width: 4px; stroke-linejoin: round; }
+</style>
+  <rect width="900" height="300" fill="#ffffff"/>
+  <rect x="20" y="16" width="420" height="270" rx="10" fill="#f1efe7"/>
+  <text x="36" y="40" class="head" text-anchor="start" >missing: argument</text>
+  <rect x="460" y="16" width="420" height="270" rx="10" fill="#f1efe7"/>
+  <text x="476" y="40" class="head" text-anchor="start" >missing: evidence</text>
+  <g><rect x="83.9" y="66" width="292.2" height="44" rx="7" fill="#fff" stroke="#5f6670" stroke-width="1.7"/>
+  <g transform="translate(91.9 78.0) scale(0.8333)"><circle cx="12" cy="12" r="9.5" fill="#fff" stroke="#5f6670" stroke-width="1.8" stroke-dasharray="3 2.4"/><text x="12" y="16.6" text-anchor="middle" font-size="13" font-weight="700" fill="#5f6670">?</text></g>
+  <text x="117.9" y="84" class="nt">what if the light fades mid-drive?</text>
+  <text x="117.9" y="100" class="na">open · missing: argument</text></g>
+  <g><rect x="127.7" y="176" width="204.6" height="44" rx="7" fill="#fff" stroke="#1f63c6" stroke-width="1.7"/>
+  <g transform="translate(135.7 188.0) scale(0.8333)"><path d="M12 2.2 L21.8 12 L12 21.8 L2.2 12 Z" fill="#1f63c6" fill-opacity=".16" stroke="#1f63c6" stroke-width="1.8" stroke-linejoin="round"/></g>
+  <text x="161.7" y="194" class="nt">drive only in daylight</text>
+  <text x="161.7" y="210" class="na">decision</text></g>
+  <path d="M230.0 176.0 L230.0 114.0" fill="none" stroke="#14161b" stroke-width="2.2" marker-end="url(#m-all)"/>
+  <text x="242" y="152" class="el halo" style="stroke:#f1efe7" text-anchor="start" >awaits</text>
+  <rect x="174.8" y="230" width="110.4" height="19" rx="9.5" fill="#fff" stroke="#6b6f78" stroke-dasharray="4 2" stroke-width="1.5"/>
+  <text x="230" y="243.5" class="pill" text-anchor="middle" fill="#474b54">not argued yet</text>
+  <text x="230" y="270" class="lab" text-anchor="middle" >the argument has a hole someone must fill</text>
+  <g><rect x="538.5" y="66" width="263.0" height="44" rx="7" fill="#fff" stroke="#5f6670" stroke-width="1.7"/>
+  <g transform="translate(546.5 78.0) scale(0.8333)"><circle cx="12" cy="12" r="9.5" fill="#fff" stroke="#5f6670" stroke-width="1.8" stroke-dasharray="3 2.4"/><text x="12" y="16.6" text-anchor="middle" font-size="13" font-weight="700" fill="#5f6670">?</text></g>
+  <text x="572.5" y="84" class="nt">no field trial of the stop yet</text>
+  <text x="572.5" y="100" class="na">open · missing: evidence</text></g>
+  <g><rect x="564.0" y="176" width="211.9" height="44" rx="7" fill="#fff" stroke="#1f63c6" stroke-width="1.7"/>
+  <g transform="translate(572.05 188.0) scale(0.8333)"><rect x="2.5" y="5" width="19" height="14" rx="3" fill="#1f63c6" fill-opacity=".16" stroke="#1f63c6" stroke-width="1.8"/></g>
+  <text x="598.0" y="194" class="nt">never drive off a cliff</text>
+  <text x="598.0" y="210" class="na">requirement</text></g>
+  <path d="M670.0 176.0 L670.0 114.0" fill="none" stroke="#14161b" stroke-width="2.2" marker-end="url(#m-all)"/>
+  <text x="682" y="152" class="el halo" style="stroke:#f1efe7" text-anchor="start" >awaits</text>
+  <rect x="566.5" y="230" width="51.0" height="19" rx="9.5" fill="#14161b" stroke="#14161b" stroke-width="1.5"/>
+  <text x="592.0" y="243.5" class="pill" text-anchor="middle" fill="#fff">holds</text>
+  <rect x="623.5" y="230" width="150.0" height="19" rx="9.5" fill="#fff" stroke="#6b6f78" stroke-width="1.5"/>
+  <text x="698.5" y="243.5" class="pill" text-anchor="middle" fill="#474b54">argued, not measured</text>
+  <text x="670" y="270" class="lab" text-anchor="middle" >the outcome is untouched; only the knowledge is</text>
+</svg>

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import yaml
 
-GONE = {"retired", "superseded"}     # statuses kept for the ID only: never read as logic
+GONE = {"retired"}     # a status kept for the ID only: never read as logic
 
 
 def fingerprint(statement: str) -> str:
@@ -29,6 +29,34 @@ def _no_duplicate_keys(loader, node, deep=False):
 
 
 StrictLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _no_duplicate_keys)
+
+
+PLAIN_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]*$")
+YAML_WORDS = {"true", "false", "yes", "no", "on", "off", "null", "y", "n", "~"}
+QUOTED_KEYS = {"statement", "where", "why", "fingerprint", "commit", "system", "home"}
+
+
+def scalar(value, key=None):
+    """One value as YAML flow text: a plain word where it reads back as the same string, double-quoted otherwise."""
+    if isinstance(value, bool) or value is None:
+        return {True: "true", False: "false", None: "null"}[value]
+    if isinstance(value, (int, float)):
+        return str(value)
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    if isinstance(value, list):
+        return "[" + ", ".join(scalar(v) for v in value) + "]"
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{k}: {scalar(v, k)}" for k, v in value.items()) + "}"
+    s = str(value)
+    if key not in QUOTED_KEYS and PLAIN_RE.match(s) and s.lower() not in YAML_WORDS:
+        return s
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def flow(entry):
+    """A node or an edge as the one line the graph file holds it on (without the leading `  - `)."""
+    return scalar(dict(entry))
 
 
 def read_graph_file(path):

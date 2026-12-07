@@ -1,0 +1,11 @@
+nodes:
+  - {id: REQ-01, kind: requirement, support: satisfier, statement: "The rover never drives off a cliff.", where: "design.md §1"}
+  - {id: ASM-01, kind: assumption, support: given, statement: "In daylight the camera sees every cliff edge ahead.", where: "design.md §1", reviewed: 2026-10-01, watch: 365}
+  - {id: DEC-daylight, kind: decision, support: chosen, statement: "The rover drives only in daylight.", where: "design.md §2"}
+  - {id: DEC-blind-stop, kind: decision, support: chosen, statement: "When the camera's image degrades, the rover stops, and moves again only once the image is clear.", where: "design.md §2"}
+  - {id: ATK-01, kind: threat, statement: "A dust storm blinds the camera.", where: "design.md §3"}
+edges:
+  - {from: DEC-daylight, type: satisfies, to: REQ-01}
+  - {from: DEC-daylight, type: requires, to: ASM-01}
+  - {from: ATK-01, type: obstructs, to: REQ-01}
+  - {from: DEC-blind-stop, type: mitigates, to: ATK-01}

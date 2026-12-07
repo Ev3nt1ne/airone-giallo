@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="512" viewBox="0 0 900 512" role="img" aria-labelledby="t">
+  <title id="t">Three diagnostics: a misplaced link, and the model it points to</title>
+<defs>
+  <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fff"/><rect width="3" height="7" fill="#e2ddcf"/></pattern>
+  <marker id="m-all" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#14161b"/></marker>
+  <marker id="m-one" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M1 1 L9 5 L1 9 Z" fill="#fff" stroke="#0e7c86" stroke-width="1.5" stroke-linejoin="round"/></marker>
+  <marker id="m-bnd" viewBox="0 0 6 14" refX="5.5" refY="7" markerUnits="userSpaceOnUse" markerWidth="6" markerHeight="14" orient="auto"><path d="M0.5 1 H5 V13 H0.5" fill="none" stroke="#c06a00" stroke-width="1.8"/></marker>
+  <marker id="m-att" viewBox="0 0 10 14" refX="9" refY="7" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="13" orient="auto"><path d="M8 0 V14" stroke="#a3133a" stroke-width="3.2"/></marker>
+  <marker id="m-big" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#14161b"/></marker>
+  <marker id="m-grey" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#9a9ca2"/></marker>
+</defs>
+<style>
+  text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+  .nt { font-size: 13px; font-weight: 600; fill: #14161b; }
+  .na { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10.5px; fill: #474b54; }
+  .el { font-size: 11.5px; fill: #474b54; font-style: italic; }
+  .lab { font-size: 12px; fill: #474b54; }
+  .labb { font-size: 13px; font-weight: 700; fill: #14161b; }
+  .head { font-size: 14px; font-weight: 700; fill: #14161b; }
+  .band { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+  .pill { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10.5px; font-weight: 600; }
+  .halo { paint-order: stroke; stroke-width: 4px; stroke-linejoin: round; }
+</style>
+  <rect width="900" height="512" fill="#ffffff"/>
+  <rect x="20" y="14" width="370" height="154" rx="10" fill="#fbf1f2" stroke="#e3b4bd" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <rect x="450" y="14" width="430" height="154" rx="10" fill="#f2f7f3" stroke="#cfe3d5" stroke-width="1.5"/>
+  <text x="34" y="36" class="head" text-anchor="start" >A threat on a goal</text>
+  <text x="464" y="36" class="head" text-anchor="start" >a refinement is missing</text>
+  <path d="M398 94 H440" stroke="#6b6f78" stroke-width="2.5" marker-end="url(#m-big)"/>
+  <g><rect x="58.8" y="90" width="82.4" height="44" rx="7" fill="#fff" stroke="#c8243f" stroke-width="1.7"/>
+  <g transform="translate(66.8 102.0) scale(0.8333)"><path d="M12 2.8 L22 20.5 H2 Z" fill="#c8243f" fill-opacity=".16" stroke="#c8243f" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9 V14.5" stroke="#c8243f" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.4" r="1.2" fill="#c8243f"/></g>
+  <text x="92.8" y="108" class="nt">T</text>
+  <text x="92.8" y="124" class="na">threat</text></g>
+  <g><rect x="265.2" y="90" width="69.6" height="44" rx="7" fill="#fff" stroke="#6d3fc0" stroke-width="1.7"/>
+  <g transform="translate(273.2 102.0) scale(0.8333)"><circle cx="12" cy="12" r="9.5" fill="#6d3fc0" fill-opacity=".16" stroke="#6d3fc0" stroke-width="1.8"/></g>
+  <text x="299.2" y="108" class="nt">G</text>
+  <text x="299.2" y="124" class="na">goal</text></g>
+  <path d="M141.2 112.0 L261.2 112.0" fill="none" stroke="#a3133a" stroke-width="2" marker-end="url(#m-att)"/>
+  <g><rect x="498.8" y="54" width="82.4" height="44" rx="7" fill="#fff" stroke="#c8243f" stroke-width="1.7"/>
+  <g transform="translate(506.8 66.0) scale(0.8333)"><path d="M12 2.8 L22 20.5 H2 Z" fill="#c8243f" fill-opacity=".16" stroke="#c8243f" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9 V14.5" stroke="#c8243f" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.4" r="1.2" fill="#c8243f"/></g>
+  <text x="532.8" y="72" class="nt">T</text>
+  <text x="532.8" y="88" class="na">threat</text></g>
+  <g><rect x="482.8" y="114" width="114.4" height="44" rx="7" fill="#fff" stroke="#1f63c6" stroke-width="1.7"/>
+  <g transform="translate(490.8 126.0) scale(0.8333)"><rect x="2.5" y="5" width="19" height="14" rx="3" fill="#1f63c6" fill-opacity=".16" stroke="#1f63c6" stroke-width="1.8"/></g>
+  <text x="516.8" y="132" class="nt">R</text>
+  <text x="516.8" y="148" class="na">requirement</text></g>
+  <g><rect x="755.2" y="114" width="69.6" height="44" rx="7" fill="#fff" stroke="#6d3fc0" stroke-width="1.7"/>
+  <g transform="translate(763.2 126.0) scale(0.8333)"><circle cx="12" cy="12" r="9.5" fill="#6d3fc0" fill-opacity=".16" stroke="#6d3fc0" stroke-width="1.8"/></g>
+  <text x="789.2" y="132" class="nt">G</text>
+  <text x="789.2" y="148" class="na">goal</text></g>
+  <path d="M540.0 98.0 L540.0 110.0" fill="none" stroke="#a3133a" stroke-width="2" marker-end="url(#m-att)"/>
+  <path d="M597.2 136.0 L751.2 136.0" fill="none" stroke="#0e7c86" stroke-width="2.2" marker-end="url(#m-one)"/>
+  <text x="665" y="130" class="el" text-anchor="middle" >satisfies</text>
+  <rect x="20" y="180" width="370" height="154" rx="10" fill="#fbf1f2" stroke="#e3b4bd" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <rect x="450" y="180" width="430" height="154" rx="10" fill="#f2f7f3" stroke="#cfe3d5" stroke-width="1.5"/>
+  <text x="34" y="202" class="head" text-anchor="start" >A threat on a decision</text>
+  <text x="464" y="202" class="head" text-anchor="start" >aim it at what the decision serves; the decision defends</text>
+  <path d="M398 260 H440" stroke="#6b6f78" stroke-width="2.5" marker-end="url(#m-big)"/>
+  <g><rect x="58.8" y="256" width="82.4" height="44" rx="7" fill="#fff" stroke="#c8243f" stroke-width="1.7"/>
+  <g transform="translate(66.8 268.0) scale(0.8333)"><path d="M12 2.8 L22 20.5 H2 Z" fill="#c8243f" fill-opacity=".16" stroke="#c8243f" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9 V14.5" stroke="#c8243f" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.4" r="1.2" fill="#c8243f"/></g>
+  <text x="92.8" y="274" class="nt">T</text>
+  <text x="92.8" y="290" class="na">threat</text></g>
+  <g><rect x="252.4" y="256" width="95.2" height="44" rx="7" fill="#fff" stroke="#1f63c6" stroke-width="1.7"/>
+  <g transform="translate(260.4 268.0) scale(0.8333)"><path d="M12 2.2 L21.8 12 L12 21.8 L2.2 12 Z" fill="#1f63c6" fill-opacity=".16" stroke="#1f63c6" stroke-width="1.8" stroke-linejoin="round"/></g>
+  <text x="286.4" y="274" class="nt">D</text>
+  <text x="286.4" y="290" class="na">decision</text></g>
+  <path d="M141.2 278.0 L248.4 278.0" fill="none" stroke="#a3133a" stroke-width="2" marker-end="url(#m-att)"/>
+  <g><rect x="492.4" y="220" width="95.2" height="44" rx="7" fill="#fff" stroke="#1f63c6" stroke-width="1.7"/>
+  <g transform="translate(500.4 232.0) scale(0.8333)"><path d="M12 2.2 L21.8 12 L12 21.8 L2.2 12 Z" fill="#1f63c6" fill-opacity=".16" stroke="#1f63c6" stroke-width="1.8" stroke-linejoin="round"/></g>
+  <text x="526.4" y="238" class="nt">D</text>
+  <text x="526.4" y="254" class="na">decision</text></g>
+  <g><rect x="482.8" y="280" width="114.4" height="44" rx="7" fill="#fff" stroke="#1f63c6" stroke-width="1.7"/>
+  <g transform="translate(490.8 292.0) scale(0.8333)"><rect x="2.5" y="5" width="19" height="14" rx="3" fill="#1f63c6" fill-opacity=".16" stroke="#1f63c6" stroke-width="1.8"/></g>
+  <text x="516.8" y="298" class="nt">R</text>
+  <text x="516.8" y="314" class="na">requirement</text></g>
+  <g><rect x="748.8" y="280" width="82.4" height="44" rx="7" fill="#fff" stroke="#c8243f" stroke-width="1.7"/>
+  <g transform="translate(756.8 292.0) scale(0.8333)"><path d="M12 2.8 L22 20.5 H2 Z" fill="#c8243f" fill-opacity=".16" stroke="#c8243f" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9 V14.5" stroke="#c8243f" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.4" r="1.2" fill="#c8243f"/></g>
+  <text x="782.8" y="298" class="nt">T</text>
+  <text x="782.8" y="314" class="na">threat</text></g>
+  <path d="M540.0 264.0 L540.0 276.0" fill="none" stroke="#0e7c86" stroke-width="2.2" marker-end="url(#m-one)"/>
+  <text x="552" y="276" class="el" text-anchor="start" >satisfies</text>
+  <path d="M587.6 242.0 L766.1 279.2" fill="none" stroke="#a3133a" stroke-width="2" marker-end="url(#m-att)"/>
+  <text x="700" y="234" class="el" text-anchor="start" >defends</text>
+  <path d="M748.8 302.0 L601.2 302.0" fill="none" stroke="#a3133a" stroke-width="2" marker-end="url(#m-att)"/>
+  <text x="665" y="296" class="el" text-anchor="middle" >obstructs</text>
+  <rect x="20" y="346" width="370" height="154" rx="10" fill="#fbf1f2" stroke="#e3b4bd" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <rect x="450" y="346" width="430" height="154" rx="10" fill="#f2f7f3" stroke="#cfe3d5" stroke-width="1.5"/>
+  <text x="34" y="368" class="head" text-anchor="start" >Evidence as a satisfier</text>
+  <text x="464" y="368" class="head" text-anchor="start" >write the claim it supports; the evidence backs it</text>
+  <path d="M398 426 H440" stroke="#6b6f78" stroke-width="2.5" marker-end="url(#m-big)"/>
+  <g><rect x="52.4" y="422" width="95.2" height="44" rx="7" fill="#fff" stroke="#c8243f" stroke-width="1.7"/>
+  <g transform="translate(60.4 434.0) scale(0.8333)"><path d="M7 3 H17 L22 12 L17 21 H7 L2 12 Z" fill="#c8243f" fill-opacity=".16" stroke="#c8243f" stroke-width="1.8" stroke-linejoin="round"/></g>
+  <text x="86.4" y="440" class="nt">E</text>
+  <text x="86.4" y="456" class="na">evidence</text></g>
+  <g><rect x="242.8" y="422" width="114.4" height="44" rx="7" fill="#fff" stroke="#1f63c6" stroke-width="1.7"/>
+  <g transform="translate(250.8 434.0) scale(0.8333)"><rect x="2.5" y="5" width="19" height="14" rx="3" fill="#1f63c6" fill-opacity=".16" stroke="#1f63c6" stroke-width="1.8"/></g>
+  <text x="276.8" y="440" class="nt">R</text>
+  <text x="276.8" y="456" class="na">requirement</text></g>
+  <path d="M147.6 444.0 L238.8 444.0" fill="none" stroke="#0e7c86" stroke-width="2.2" marker-end="url(#m-one)"/>
+  <text x="188" y="434" font-size="24" font-weight="700" fill="#a3133a">✗</text>
+  <g><rect x="517.4" y="386" width="95.2" height="44" rx="7" fill="#fff" stroke="#c8243f" stroke-width="1.7"/>
+  <g transform="translate(525.4 398.0) scale(0.8333)"><path d="M7 3 H17 L22 12 L17 21 H7 L2 12 Z" fill="#c8243f" fill-opacity=".16" stroke="#c8243f" stroke-width="1.8" stroke-linejoin="round"/></g>
+  <text x="551.4" y="404" class="nt">E</text>
+  <text x="551.4" y="420" class="na">evidence</text></g>
+  <g><rect x="479.0" y="446" width="172.0" height="44" rx="7" fill="#fff" stroke="#1f63c6" stroke-width="1.7"/>
+  <g transform="translate(487.0 458.0) scale(0.8333)"><rect x="2.5" y="5" width="19" height="14" rx="3" fill="#1f63c6" fill-opacity=".16" stroke="#1f63c6" stroke-width="1.8"/></g>
+  <text x="513.0" y="464" class="nt">C</text>
+  <text x="513.0" y="480" class="na">the claim, and where</text></g>
+  <g><rect x="742.8" y="446" width="114.4" height="44" rx="7" fill="#fff" stroke="#1f63c6" stroke-width="1.7"/>
+  <g transform="translate(750.8 458.0) scale(0.8333)"><rect x="2.5" y="5" width="19" height="14" rx="3" fill="#1f63c6" fill-opacity=".16" stroke="#1f63c6" stroke-width="1.8"/></g>
+  <text x="776.8" y="464" class="nt">R</text>
+  <text x="776.8" y="480" class="na">requirement</text></g>
+  <path d="M565.0 430.0 L565.0 443.0" fill="none" stroke="#c06a00" stroke-width="2.2" stroke-dasharray="7 4" marker-end="url(#m-bnd)"/>
+  <text x="577" y="442" class="el" text-anchor="start" >backs</text>
+  <path d="M742.8 468.0 L655.0 468.0" fill="none" stroke="#14161b" stroke-width="2.2" marker-end="url(#m-all)"/>
+  <text x="684" y="462" class="el" text-anchor="middle" >requires</text>
+</svg>

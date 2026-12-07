@@ -2,6 +2,7 @@
 temporary folder and run through the command line in-process."""
 import contextlib
 import io
+import re
 import tempfile
 from pathlib import Path
 
@@ -13,19 +14,30 @@ AXES = [{"name": "zone", "values": ["Z1", "Z2", "Z3"], "interfaces": True},
         {"name": "stage", "values": ["DEV", "BETA", "PROD", "SCALE"], "ordered": True}]
 FULL = yaml.safe_load(cli.profile_text("full"))["meta"]
 LITE = yaml.safe_load(cli.profile_text("lite"))["meta"]
-META = dict(FULL, axes=AXES, orphan_exempt=["check", "question"])
+META = dict(FULL, axes=AXES, orphan_exempt=["open"], prefixes=FULL["prefixes"] + ["EXP", "ARG"])
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
-# The fixtures' default kind and support by family: a convenience of these tests only. The lint never reads a
-# family; tests that say so give the kind explicitly.
+# The fixtures' default kind and attributes by ID prefix: a convenience of these tests only. The lint never reads a
+# prefix; tests that say so give the kind explicitly. EXP is an assumption about an agent, ASM one about the world
+# taken as given, ARG one about the world argued from its premises.
 DEFAULT_KIND = {
-    "OBJ": ("objective", "satisfier"), "REQ": ("requirement", "satisfier"), "GOAL": ("goal", "premises"),
-    "EXP": ("expectation", "satisfier"), "ASM": ("assumption", "given"),
-    "DEC": ("decision", "chosen"), "ATK": ("threat", None), "EVD": ("evidence", None), "CHK": ("check", None),
-    "QST": ("question", None), "REC": ("record", None), "JUS": ("justification", None),
+    "OBJ": ("objective", {}), "GOAL": ("goal", {}), "REQ": ("requirement", {}),
+    "EXP": ("assumption", {"about": "agent", "settleable": "falsifiable", "support": "satisfier"}),
+    "ASM": ("assumption", {"about": "world", "settleable": "falsifiable", "support": "given"}),
+    "ARG": ("assumption", {"about": "world", "settleable": "falsifiable", "support": "premises"}),
+    "DEC": ("decision", {}), "ATK": ("threat", {}),
+    "EVD": ("evidence", {"source": "run", "system": "the test bench"}),
+    "OPEN": ("open", {"missing": "argument"}),
 }
+
+# a test writes a link by the verb it reads as; the file stores its family
+FAMILY = {"requires": "needs-all", "awaits": "needs-all", "satisfies": "needs-one", "backs": "bounds",
+          "obstructs": "attacks", "contradicts": "attacks", "defends": "attacks", "mitigates": "attacks"}
 
 SPEC = ("# Spec\n\n## 1. One\n\nATK-01 and #7 are named here.\n\n### 1.2 Two\n\n## 7. Choices\n\n"
         "1. **First problem.** text\n2. **Second.** text\n\n## 8. Runs\n\n**8.3 On one machine.** text\n")
+WARNING_CODES = ("L-6", "L-8", "L-9", "W7", "W10", "W11", "W12", "W13", "W14", "W15", "W16", "stale", "unchecked",
+                 "unrecorded")
 
 
 def write(meta, nodes, edges, d):
@@ -47,13 +59,26 @@ def call(argv):
     return code, out.getvalue() + err.getvalue()
 
 
+def lint_with_lists(p, extra):
+    """The lint, followed by the `--list` of every warning whose count line it printed (what a reader would ask)."""
+    code, out = call(["lint", "--graph", str(p), *extra])
+    if "--list" in extra:
+        return code, out
+    dated = [x for i, x in enumerate(extra) if x in ("--today", "--root") or (i and extra[i - 1] in ("--today",
+                                                                                                    "--root"))]
+    for c in WARNING_CODES:
+        if re.search(rf"--list {re.escape(c)}\b", out):
+            out += "\n" + call(["lint", "--graph", str(p), "--list", c, *dated])[1]
+    return code, out
+
+
 def run(nodes, edges, *extra, base=None, **meta_over):
-    """The lint on a throwaway graph."""
+    """The lint on a throwaway graph, each warning listed."""
     meta = dict(base or META, orphan_ok={})
     meta.update(meta_over)
     with tempfile.TemporaryDirectory() as d:
         p = write(meta, nodes, edges, d)
-        return call(["lint", "--graph", str(p), *extra])
+        return lint_with_lists(p, list(extra))
 
 
 def graph(nodes, edges, *args, base=None, **meta_over):
@@ -66,24 +91,23 @@ def graph(nodes, edges, *args, base=None, **meta_over):
 
 
 def node(nid, domain=None, **kw):
-    fam = nid.split("-")[0]
+    prefix = nid.split("-")[0]
     n = {"id": nid, "statement": f"statement of {nid}", "where": "spec.md §1"}
-    kind, support = DEFAULT_KIND[fam]
+    kind, attrs = DEFAULT_KIND[prefix]
     n["kind"] = kw.pop("kind", kind)
-    if "support" in kw:                    # given explicitly: kept, even where the lint must refuse it
-        n["support"] = kw.pop("support")
-    elif support is not None and n["kind"] in META["assertion_kinds"]:
-        n["support"] = support
+    if n["kind"] == kind:
+        n.update(attrs)
     if domain is not None:
         n["domain"] = domain
-    if n.get("support") == "given":
+    if n.get("support") == "given" or kw.get("support") == "given":
         n.update(reviewed="2024-01-10", watch=365)
     n.update(kw)
     return {k: v for k, v in n.items() if v is not None}
 
 
 def edge(a, t, b, **kw):
-    e = {"from": a, "type": t, "to": b}
+    """A link, written by the verb it reads as (or by its family, which is kept)."""
+    e = {"from": a, "family": FAMILY.get(t, t), "to": b}
     e.update(kw)
     return e
 
@@ -94,7 +118,8 @@ def report(out):
 
 
 def section(out, title):
-    """The lines of one part of a cascade report: "fail", "still hold", "flagged" or "did not hold"."""
+    """The lines of one part of a cascade report: "stop holding", "still hold", "flagged", "come to hold" or "did not
+    hold"."""
     lines = report(out).splitlines()
     heads = [i for i, line in enumerate(lines) if "node(s)" in line] + [len(lines)]
     for a, b in zip(heads, heads[1:]):

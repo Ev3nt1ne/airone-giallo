@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="214" viewBox="0 0 420 214" role="img" aria-labelledby="t">
+  <title id="t">A node needs a footing, what it stands on, and a purpose, what it serves</title>
+<defs>
+  <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#fff"/><rect width="3" height="7" fill="#e2ddcf"/></pattern>
+  <marker id="m-all" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#14161b"/></marker>
+  <marker id="m-one" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M1 1 L9 5 L1 9 Z" fill="#fff" stroke="#0e7c86" stroke-width="1.5" stroke-linejoin="round"/></marker>
+  <marker id="m-bnd" viewBox="0 0 6 14" refX="5.5" refY="7" markerUnits="userSpaceOnUse" markerWidth="6" markerHeight="14" orient="auto"><path d="M0.5 1 H5 V13 H0.5" fill="none" stroke="#c06a00" stroke-width="1.8"/></marker>
+  <marker id="m-att" viewBox="0 0 10 14" refX="9" refY="7" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="13" orient="auto"><path d="M8 0 V14" stroke="#a3133a" stroke-width="3.2"/></marker>
+  <marker id="m-big" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#14161b"/></marker>
+  <marker id="m-grey" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#9a9ca2"/></marker>
+</defs>
+<style>
+  text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+  .nt { font-size: 13px; font-weight: 600; fill: #14161b; }
+  .na { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10.5px; fill: #474b54; }
+  .el { font-size: 11.5px; fill: #474b54; font-style: italic; }
+  .lab { font-size: 12px; fill: #474b54; }
+  .labb { font-size: 13px; font-weight: 700; fill: #14161b; }
+  .head { font-size: 14px; font-weight: 700; fill: #14161b; }
+  .band { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+  .pill { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10.5px; font-weight: 600; }
+  .halo { paint-order: stroke; stroke-width: 4px; stroke-linejoin: round; }
+</style>
+  <rect width="420" height="214" fill="#ffffff"/>
+  <text x="210" y="22" class="labb" text-anchor="middle" >footing: what it stands on</text>
+  <path d="M210 32 V86" fill="none" stroke="#14161b" stroke-width="2.2" marker-end="url(#m-all)"/>
+  <text x="222" y="64" class="lab">without one: <tspan font-weight="700">unsupported</tspan></text>
+  <rect x="140" y="90" width="140" height="36" rx="7" fill="#fff" stroke="#8a8d94" stroke-width="1.7"/>
+  <text x="210" y="113" class="nt" text-anchor="middle" >a node</text>
+  <path d="M210 126 V180" fill="none" stroke="#0e7c86" stroke-width="2.2" marker-end="url(#m-one)"/>
+  <text x="222" y="158" class="lab">without one: <tspan font-weight="700">purposeless</tspan></text>
+  <text x="210" y="202" class="labb" text-anchor="middle" >purpose: what it serves</text>
+</svg>

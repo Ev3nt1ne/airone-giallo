@@ -59,6 +59,9 @@ is an exception, and one archive for two sides would have to choose one of them.
   was. *An identifier deleted breaks every reference to it; one reused makes old references lie.*
 - **A number not derived from a measurement is marked illustrative**, and turning it into a derived one says what
   derived it (the `session` skill's [verify method](../session/references/verify-method.md)).
+- **Prose names a graph node; it does not restate its outcome.** Write the ID and point at `specgraph why ID`,
+  never "REQ-04 now holds on PROD"; a dated record may say what held on its date. *A copied outcome goes stale at the
+  next change, and nothing warns.*
 - **Every substantive edit to a level appends a dated line to that level's change note.** *Refining in place drops
   the old text; the change note is where its reason survives.*
 - **Nothing is dropped silently**: refine it, move it, or archive it. Neither rule means "never modify": a stale
@@ -80,38 +83,45 @@ Where the reasoning of a superseded claim goes depends on the material:
 
 ## 3. Minting an identifier
 
-One allocator per family; **an identifier in neither allocator does not exist.** The graph allocates statement IDs
-(requirements, decisions, assumptions, threats): with the specification graph (`graph/` in Airone Giallo) it is
+One allocator per type of identifier; **an identifier in neither allocator does not exist.** The graph allocates
+statement IDs (every kind of node: objectives, goals, requirements, decisions, assumptions, threats, evidence, opens):
+with the specification graph (`graph/` in Airone Giallo) it is
 `graph.yml`, otherwise a table of identifier, one-sentence statement and the place that defines it. The status file
 (`ai-docs/status.md` in a project laid out by Airone Giallo) allocates work-item IDs: what is left to do. Both are
-append-only: never renumber, never reuse. *Two allocators for one family eventually give one number to two things, and
+append-only: never renumber, never reuse. *Two allocators for one type eventually give one number to two things, and
 every citation of it becomes ambiguous.* An item may cite a node; a node never cites an item. *A node states what holds
 and outlives the work; a citation of work inside it goes stale when the work closes.*
 
 The steps below mint a statement; a work item takes the next free ID the status file's checker prints.
 
 1. **Check it is not there.** Search the graph for the statement (with the graph, `specgraph near WORD…`), then
-   take the next free number in the family: `grep -o 'REQ-[0-9]*' graph.yml | sort -uV | tail -1`.
+   take the next free number under the prefix: `grep -o 'REQ-[0-9]*' graph.yml | sort -uV | tail -1`.
 2. **Write the entry as one sentence.** If it needs two, it is two entries. *A statement with two claims cannot be
    half false, and nothing can point at the half.*
-3. **Link it.** Where the project uses the specification graph: its kind, its support and its edges, by the rules
-   in `graph/docs/spec-graph.md`.
+3. **Link it.** Where the project uses the specification graph: its kind and attributes, and each link by naming its
+   link family first (all of, one of, how far, or against), by the rules in `graph/docs/spec-graph.md` and the `graph`
+   skill's self-check. A chosen decision names its premise, or carries a `meta.premise_ok` entry with its reason.
+   Then run `specgraph reach ID` and link each leg it lists, or say why not; for a condition a decision satisfies,
+   ask whether the condition says anything the decision does not. *A choice with no premise and a leg nobody linked
+   are dependencies the cascade cannot reach, and a condition that only restates its decision argues nothing.*
 4. **Write the prose that uses it, in the same edit.** *A minted identifier with no text is a dangling allocation.*
 5. **Run the checks**: with the graph, `specgraph lint --fix`, then `specgraph lint`, to zero errors.
 6. **Commit the entry with the text that uses it** (§7).
 
 **The budget test:** would anything downstream change if this statement flipped? If not, it is prose, not an entry.
-*A graph of everything is read like a graph of nothing.* A decision cited by name that nothing rests on (a
-licence, a project name) is a record: it keeps its identifier and carries no argument. When the owner states
-something, ask whether anything technical rests on it before minting it.
+*A graph of everything is read like a graph of nothing.* A decision that nothing technical rests on (a licence, a
+project name) stays in the documents' decisions record, not in the graph. When the owner states something, ask
+whether anything technical rests on it before minting it.
 
 **A change to an existing entry is the owner's decision.** State the change on its own, preview its cascade (§4),
 have it confirmed, and report the actual effect before the commit. Where the project uses the graph,
-`specgraph batch FILE` prints the batch's tier with the preview: an additive batch may be applied
-(`--apply --additive`) and reported, neutral links are confirmed as one list, everything else is reviewed alone.
-Never classify a batch yourself. *The agent proposing a change is the one most likely to miss what it moved.* A
-proposal that conflicts with an existing entry is raised as a conflict first: the graph is enforced, not bent
-to fit.
+`specgraph batch FILE` prints the review the batch needs with the preview: review A, additive, may be applied
+(`--apply --additive`) and reported; review B, neutral links, is confirmed as one list; review C, everything else, is
+reviewed one change at a time. Never classify a batch yourself. *The agent proposing a change is the one most likely
+to miss what it moved.* Before confirming, read each line the preview's sweep by ID lists and each node its *review
+owed* line names. *A document that restated an outcome is wrong after the change, and a node that newly rests on a
+holding premise was never checked against it.* A proposal that conflicts with an existing entry is raised as a
+conflict first: the graph is enforced, not bent to fit.
 
 ## 4. The cascade, before the edit
 
@@ -120,8 +130,9 @@ consistent with whatever you wrote.*
 
 - With the graph: `specgraph lint --what-if REQ-04` prints what fails, what is warned and what is flagged, place
   by place. Without it: grep every citation of the identifier and read each site.
-- Each dependent is re-read and re-argued or re-satisfied. One that cannot be is marked suspect until a recorded
-  review clears it.
+- Each dependent is re-read and re-argued or re-satisfied. One that cannot be is named in the change's record as
+  owed a review; with the graph, the engine keeps showing it failing or not argued yet until it is re-argued, and no
+  status marks it by hand. *A computed failure cannot be forgotten the way a hand-set mark can.*
 - **Loosening is not revoking.** Let requirements rest on conditions and let decisions satisfy the conditions; then
   swapping the decision moves nothing that rests on the condition. Prefer that shape when a decision changes.
 - **Zero errors is the bar; warnings are read, not zeroed.** Where the graph lists what is not argued yet or
@@ -141,6 +152,14 @@ before the work toward it starts.
 - **The ruling is recorded as a decision** (§2, §7): in the specification with its reason, the plan's status changed
   in the same commit, the milestone's name in the subject. *The work is done at its last task; the milestone is
   passed at its ruling.*
+- **With the graph, the exit is an assertion**: a goal or requirement that the exit criteria hold, which requires each
+  condition and awaits an `open` for each condition not met yet. The recommendation cites its outcome (`specgraph why
+  ID`). *Then the milestone has an outcome, and a change below it reaches it through the cascade.*
+- **When a phase or a sub-phase closes, offer the graph review, and ask; never run it unasked, and never at every
+  session.** It runs `specgraph lint --list W12` and `specgraph reach ID` on the phase's nodes (those its items, its
+  milestone and its exit criteria name), and lists each choice that names no premise and each leg not linked, with the
+  link to make or the reason to leave it out; each link to make is a graph change and goes through a batch (§3). *A
+  dependency nobody wrote is cheapest to find while the phase is fresh, and too costly to hunt at every session.*
 
 Folding many findings into the specification at once is the same discipline at volume: work the list in order, read
 the cascade of every statement about to be restated, and keep each mint in the commit of its text.
@@ -156,6 +175,8 @@ proposed on these occasions only; *an occasion that never pays teaches the owner
 2. A milestone recommendation is drafted.
 3. Code with a security surface lands: a cache, a parser, an export format, anything a peer can feed.
 4. A measurement is about to become evidence that a decision rests on.
+5. A phase or a sub-phase closes, in a project with the graph: the graph review of §5, which runs as §5 says, with
+   the graph's commands, not with the reviewers below.
 
 **How one runs.** Two or three reviewers attack the same named target from opposed sides, read-only and without
 seeing each other's output, on a different model from the author's where one is available, each told what the

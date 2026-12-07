@@ -76,7 +76,7 @@ plan. It shows the shape of a filled map, not a recommended layout.
 
 | Family | Form | Names | Allocated by |
 |---|---|---|---|
-| `REQ`, `ASM`, `ATK`, `QST` | `REQ-01` | a requirement, an assumption, a threat, an open question | `graph.yml` |
+| `REQ`, `ASM`, `ATK`, `OPEN` | `REQ-01` | a requirement, an assumption, a threat, a known gap | `graph.yml` |
 | `DEC` | `DEC-journal` | a decision, by slug | `graph.yml` |
 | `ED` | `ED-001` | a work item; **not a statement**, never cited by one | `docs/status.md` |
 

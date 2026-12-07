@@ -1,11 +1,11 @@
 # A specification graph: one file, one line per node and one per edge. `meta` is the schema every tool reads.
-# Profile: full. Every kind and relation of the graph. A lite graph is valid under this meta unchanged.
+# Profile: full. Every kind and every row of the method's four link families. A lite graph is valid under this meta.
 meta:
-  version: 1
+  version: 2
   profile: full
-  # ID families: an ID is FAMILY-NN (id_digits: from 2 to 3 digits), or FAMILY-slug for the families in slug_prefixes
-  # (a slug family also accepts a number). No rule reads a family: an ID is an address. What a node is, is its `kind`.
-  prefixes: [OBJ, GOAL, REQ, EXP, ASM, DEC, ATK, EVD, CHK, QST, JUS, REC]
+  # ID prefixes: an ID is PREFIX-NN (id_digits: from 2 to 3 digits), or PREFIX-slug for the prefixes in slug_prefixes
+  # (a slug prefix also accepts a number). No rule reads a prefix: an ID is an address. What a node is, is its `kind`.
+  prefixes: [OBJ, GOAL, REQ, DEC, ASM, ATK, EVD, OPEN]
   slug_prefixes: [DEC]
   id_digits: [2, 3]
   # The places a node may hold on: a cell is one value per axis; an axis with `interfaces` adds the boundary
@@ -15,24 +15,27 @@ meta:
   #     - {name: env, values: [DEV, STAGING, PROD], ordered: true}
   #     - {name: side, values: [CLIENT, SERVER], interfaces: true}
   axes: []
-  # What a node is. An assertion carries a `support` and holds or not on each place; a threat is defended or not;
-  # evidence stands or not; a check, a question, a justification and a record carry no truth value.
-  assertion_kinds: [objective, goal, requirement, expectation, assumption, decision]
-  other_kinds: [threat, evidence, check, question, justification, record]
-  supports: [given, chosen, premises, satisfier]
-  # Kinds that say where they hold, once axes are declared (an objective holds everywhere).
-  domain_kinds: [goal, requirement, expectation, assumption, decision, threat, evidence, check, question]
-  # Kinds outside the argument: nothing rests on them and they are never asked for an edge.
-  outside_kinds: [record, justification]
-  # Which kinds each relation may join. `assertion` stands for every assertion kind.
-  relations:
-    requires:     {from: [assertion, evidence, record], to: [goal, requirement, expectation, assumption, decision]}
-    satisfies:    {from: [decision, goal, requirement, expectation], to: [objective, goal, requirement, expectation]}
-    mitigates:    {from: [decision, goal, requirement], to: [threat]}
-    obstructs:    {from: [threat], to: [objective, goal, requirement, expectation]}
-    evidenced-by: {from: [assertion], to: [evidence]}
-    verified-by:  {from: [assertion], to: [check]}
-    awaits:       {from: [assertion, threat, evidence, check, record], to: [question]}
+  # The kinds this graph uses, from the method's eight. An objective is a root and holds everywhere (no domain).
+  kinds: [objective, goal, requirement, decision, assumption, threat, evidence, open]
+  # Which kinds each link family may join. Tokens: a kind; `assertion` (objective, goal, requirement, decision,
+  # assumption); `footing` (requirement, decision, assumption); `assumption.agent` or `assumption.world` by `about`.
+  # The verb is derived, never stored (shown after each row).
+  families:
+    needs-all:
+      - {from: [assertion], to: [footing]}                    # requires: every premise must hold
+      - {from: [goal], to: [goal]}                            # requires: a goal's sub-goals, all needed
+      - {from: [assertion, evidence], to: [open]}             # awaits: a known gap (evidence awaiting an argument does not stand)
+      - {from: [evidence], to: [assumption.world]}            # requires: evidence's bridge, its system stands for its places
+    needs-one:
+      - {from: [goal], to: [objective, goal]}                 # satisfies: a goal serves an objective, a sub-goal its goal
+      - {from: [requirement, assumption.agent], to: [goal]}   # satisfies
+      - {from: [decision], to: [requirement, assumption.agent]}   # satisfies
+    bounds:
+      - {from: [evidence], to: [goal, footing]}               # backs: the claim holds only where the evidence reaches
+    attacks:
+      - {from: [threat], to: [requirement, assumption.agent]} # obstructs: holds only where the threat is defended
+      - {from: [evidence], to: [goal, footing]}               # contradicts: fails where the evidence stands
+      - {from: [footing], to: [threat]}                       # defends: the threat is defended where one defender holds
   # How a node's `where` is resolved: short names for documents, and how sections and IDs are written.
   where_aliases: {}
   where_forms:
@@ -45,5 +48,9 @@ meta:
   # Single nodes that need no edge, each with its reason; kinds still being linked (the list only shrinks).
   orphan_ok: {}
   orphan_exempt: []
+  # Single decisions that stand on no premise, each with its reason (W12 then leaves them out).
+  premise_ok: {}
+  # Path prefixes the batch's sweep by ID leaves out (documents whose restatements are dated history).
+  sweep_skip: []
 nodes: []
 edges: []

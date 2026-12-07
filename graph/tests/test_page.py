@@ -271,6 +271,233 @@ class TestTheCommand:
         assert model["nodes"][0]["statement"] == "The first wording." and model["as_of"].startswith("as of ")
 
 
+# ---------- the layout: the template's own layout block, run alone in node ----------
+NODE = shutil.which("node")
+needs_node = pytest.mark.skipif(NODE is None, reason="node is not installed: the page's layout is not run")
+# the box sizes of a map, as the template's CFG gives them; both layouts are measured with the same ones
+BOX = {"charW": 6.3, "boxPad": 26, "boxH": 18, "rowGap": 6, "colGap": 70}
+KIND_ORDER = ["objective", "goal", "requirement", "threat", "decision", "assumption", "evidence", "open"]
+
+# The map's layout before this one, as a reference to measure against: a column per kind, ordered by passes on each
+# node's relative place in its column, then split into sub-columns of a number of rows chosen so the map's shape is
+# nearest the view's, every column centred on the tallest.
+PREVIOUS = r"""
+function previousLayout(ids, kindOf, nbrsOf, order, width, view, B) {
+  const cols = new Map();
+  for (const id of ids) { const k = kindOf(id); if (!cols.has(k)) cols.set(k, []); cols.get(k).push(id); }
+  const ks = order.filter(k => cols.has(k)).concat([...cols.keys()].filter(k => !order.includes(k)).sort());
+  for (const k of ks) cols.get(k).sort(natural);
+  const pos = new Map(), colOf = new Map(), inSet = new Set(ids);
+  const setPos = () => { for (const k of ks) cols.get(k).forEach((id, i, a) => { pos.set(id, a.length > 1 ? i / (a.length - 1) : 0.5); colOf.set(id, k); }); };
+  setPos();
+  const nb = id => nbrsOf(id).filter(x => inSet.has(x) && colOf.get(x) !== colOf.get(id));
+  for (let s = 0; s < 8; s++) {
+    for (const k of ks) {
+      const key = new Map(cols.get(k).map(id => { const ns = nb(id); return [id, ns.length ? ns.reduce((a, x) => a + pos.get(x), 0) / ns.length : pos.get(id)]; }));
+      cols.get(k).sort((a, b) => (key.get(a) - key.get(b)) || natural(a, b));
+    }
+    setPos();
+  }
+  const geometry = rowsCap => {
+    const rowH = B.boxH + B.rowGap;
+    const lay = ks.map(k => { const c = cols.get(k), sub = Math.ceil(c.length / rowsCap); return { k, c, sub, rows: Math.ceil(c.length / sub), bw: width(k) }; });
+    const maxRows = Math.max(1, ...lay.map(c => c.rows));
+    const P = new Map(); let x = 0;
+    for (const c of lay) {
+      const y0 = 44 + (maxRows - c.rows) * rowH / 2;
+      c.c.forEach((id, i) => P.set(id, { x: x + Math.floor(i / c.rows) * (c.bw + 8), y: y0 + (i % c.rows) * rowH, w: c.bw, h: B.boxH }));
+      x += c.sub * c.bw + (c.sub - 1) * 8 + B.colGap;
+    }
+    return { P, w: Math.max(x - B.colGap + 20, 200), h: 44 + maxRows * rowH + 10 };
+  };
+  const tallest = Math.max(1, ...ks.map(k => cols.get(k).length)), want = Math.log(view[0] / view[1]);
+  let best = null;
+  for (let r = Math.min(8, tallest); r <= tallest; r++) {
+    const g = geometry(r), d = Math.abs(Math.log(g.w / g.h) - want);
+    if (!best || d < best.d - 1e-9) best = { d, g };
+  }
+  return best.g.P;
+}
+"""
+
+DRIVER = r"""
+const G = JSON.parse(require("fs").readFileSync(process.argv[2], "utf8"));
+const kind = new Map(G.nodes.map(n => [n.id, n.kind])), nb = new Map(G.nodes.map(n => [n.id, []]));
+for (const [a, b] of G.links) { nb.get(a).push(b); nb.get(b).push(a); }
+const B = G.box, bw = new Map();
+for (const n of G.nodes) bw.set(n.kind, Math.max(bw.get(n.kind) || 0, Math.ceil(B.boxPad + (n.id.length + 2) * B.charW)));
+const ids = G.nodes.map(n => n.id), kindOf = id => kind.get(id), nbrsOf = id => nb.get(id), width = k => bw.get(k);
+const cols = kindColumns(ids, kindOf, G.order);
+const now = columnGeometry(cols, arrange(cols, nbrsOf, G.sweeps), width, B.boxH, B.rowGap, B.colGap, 44).P;
+const before = previousLayout(ids, kindOf, nbrsOf, G.order, width, G.view, B);
+const out = P => Object.fromEntries([...P].map(([id, p]) => [id, [p.x, p.y, p.w, p.h]]));
+console.log(JSON.stringify({ now: out(now), before: out(before), columns: cols.map(c => [c.k, c.ids]),
+  length: linkLength(now, G.links), before_length: linkLength(before, G.links),
+  straight: linkLength(now, G.links, true), before_straight: linkLength(before, G.links, true) }));
+"""
+
+
+def layout_block():
+    """The template's layout block: the pure functions between its two markers, which the page itself runs."""
+    m = re.search(r"// ---------- layout:.*?\n(.*?)// ---------- end of layout", page.template_text(), re.S)
+    assert m, "the template has no layout block between its markers"
+    return m.group(1)
+
+
+def lay_out(tmp_path, nodes, links, sweeps=8, view=(1100, 860)):
+    """The page's map layout of the graph {id: kind} and links [(a, b)], today's and the previous one."""
+    g = {"nodes": [{"id": i, "kind": k} for i, k in nodes.items()], "links": [list(x) for x in links],
+         "order": KIND_ORDER, "box": BOX, "sweeps": sweeps, "view": list(view)}
+    (tmp_path / "graph.json").write_text(json.dumps(g))
+    js = tmp_path / "layout.js"
+    js.write_text(layout_block() + PREVIOUS + DRIVER)
+    r = subprocess.run([NODE, str(js), str(tmp_path / "graph.json")], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+def rover():
+    """The README's rover, in the full profile with an objective and a goal (as `draw`'s tests have it)."""
+    nodes = {"OBJ-01": "objective", "GOAL-01": "goal", "REQ-01": "requirement", "ASM-01": "assumption",
+             "DEC-daylight": "decision", "DEC-blind-stop": "decision", "ATK-01": "threat"}
+    links = [("GOAL-01", "OBJ-01"), ("REQ-01", "GOAL-01"), ("DEC-daylight", "REQ-01"), ("DEC-daylight", "ASM-01"),
+             ("ATK-01", "REQ-01"), ("DEC-blind-stop", "ATK-01")]
+    return nodes, links
+
+
+def generated(n=300, seed=7):
+    """A generated graph of about N nodes in the method's shape: goals under an objective, requirements under goals,
+    decisions satisfying requirements and resting on assumptions, threats on requirements and their defenders,
+    evidence backing decisions and assumptions, opens awaited. Seeded, so every run draws the same graph."""
+    import random
+    rnd = random.Random(seed)
+    share = {"goal": 0.08, "requirement": 0.22, "threat": 0.17, "decision": 0.14, "assumption": 0.11,
+             "evidence": 0.17, "open": 0.1}
+    nodes = {"OBJ-1": "objective"}
+    by = {"objective": ["OBJ-1"]}
+    for k, s in share.items():
+        by[k] = [f"{k[:3].upper()}-{i}" for i in range(1, round(n * s) + 1)]
+        nodes.update({i: k for i in by[k]})
+    links = [(g, "OBJ-1") for g in by["goal"]]
+    pick = lambda k, lo=1, hi=2: rnd.sample(by[k], rnd.randint(lo, hi))
+    links += [(r, g) for r in by["requirement"] for g in pick("goal", 1, 1)]
+    links += [(d, r) for d in by["decision"] for r in pick("requirement", 1, 3)]
+    links += [(d, a) for d in by["decision"] for a in pick("assumption", 0, 2)]
+    links += [(t, r) for t in by["threat"] for r in pick("requirement", 1, 2)]
+    links += [(d, t) for t in by["threat"] for d in pick("decision", 0, 1)]
+    links += [(e, x) for e in by["evidence"] for x in rnd.sample(by["decision"] + by["assumption"], 1)]
+    links += [(r, o) for o in by["open"] for r in pick("requirement", 1, 1)]
+    return nodes, sorted(set(links))
+
+
+@needs_node
+class TestTheLayout:
+    @pytest.mark.parametrize("graph", [rover, generated])
+    def test_one_column_per_kind_never_split_and_packed(self, tmp_path, graph):
+        nodes, links = graph()
+        out = lay_out(tmp_path, nodes, links)
+        now = out["now"]
+        assert sorted(now) == sorted(nodes)
+        assert [k for k, _ in out["columns"]] == [k for k in KIND_ORDER if k in nodes.values()]
+        pitch = BOX["boxH"] + BOX["rowGap"]
+        for k, ids in out["columns"]:
+            assert sorted(ids) == sorted(i for i, kk in nodes.items() if kk == k)
+            assert len({now[i][0] for i in ids}) == 1, f"{k} is split into sub-columns"
+            ys = [now[i][1] for i in ids]
+            assert ys == [ys[0] + j * pitch for j in range(len(ys))], f"{k} is not packed in its order"
+        xs = [now[ids[0]][0] for _, ids in out["columns"]]
+        assert xs == sorted(xs) and len(set(xs)) == len(xs)
+        assert min(p[1] for p in now.values()) == 44
+
+    def test_the_same_graph_lays_out_the_same_whatever_its_order(self, tmp_path):
+        nodes, links = generated()
+        first = lay_out(tmp_path, nodes, links)["now"]
+        import random
+        rnd = random.Random(3)
+        shuffled = dict(rnd.sample(list(nodes.items()), len(nodes)))
+        again = lay_out(tmp_path, shuffled, rnd.sample(links, len(links)))["now"]
+        assert again == first
+
+    @pytest.mark.parametrize("graph", [rover, generated])
+    @pytest.mark.parametrize("view", [(1100, 860), (1600, 860), (800, 860)])
+    def test_links_are_shorter_than_the_previous_layouts(self, tmp_path, graph, view):
+        out = lay_out(tmp_path, *graph(), view=view)
+        assert out["length"] < out["before_length"], (out["length"], out["before_length"])
+        assert out["straight"] <= out["before_straight"], (out["straight"], out["before_straight"])
+
+    def test_the_ordering_passes_shorten_the_links(self, tmp_path):
+        nodes, links = generated()
+        unordered = lay_out(tmp_path, nodes, links, sweeps=0)["length"]
+        assert lay_out(tmp_path, nodes, links)["length"] < 0.8 * unordered
+
+
+# ---------- the page in a headless browser: which layout each view draws ----------
+def chrome():
+    """A Chromium or Chrome to run the page in, or None."""
+    import glob
+    import os
+    for name in ("chromium", "chromium-browser", "google-chrome", "chrome"):
+        if shutil.which(name):
+            return shutil.which(name)
+    found = sorted(glob.glob(os.path.expanduser("~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome")))
+    return found[-1] if found else None
+
+
+CHROME = chrome()
+
+
+@pytest.fixture(scope="module")
+def rover_page(tmp_path_factory):
+    """The rover's page, written once for the views' tests."""
+    tmp = tmp_path_factory.mktemp("rover")
+    nodes, links = rover()
+    graph_nodes = [node(i, kind=k) for i, k in nodes.items()]
+    verbs = ["satisfies", "satisfies", "satisfies", "requires", "obstructs", "defends"]    # rover()'s links, in order
+    model, _, _ = built(tmp, graph_nodes, [edge(a, v, b) for (a, b), v in zip(links, verbs)], meta=dict(META, axes=[]))
+    out = tmp / "page.html"
+    out.write_text(page.render(model), encoding="utf-8")
+    return out, nodes
+
+
+@pytest.mark.skipif(CHROME is None, reason="no Chromium or Chrome: the page is not run")
+class TestTheViews:
+    def dom(self, path, hash_=""):
+        r = subprocess.run([CHROME, "--headless=new", "--no-sandbox", "--disable-gpu", "--window-size=1400,900",
+                            "--virtual-time-budget=3000", "--dump-dom", f"file://{path}{hash_}"],
+                           capture_output=True, text=True, timeout=60)
+        assert r.returncode == 0, r.stderr
+        svg = re.search(r'<svg data-layout="(\w+)".*?</svg>', r.stdout, re.S)
+        assert svg, "the view drew no layout"
+        boxes = {m.group(2): (float(m.group(1).split(",")[0]), float(m.group(1).split(",")[1]))
+                 for m in re.finditer(r'<g transform="translate\(([-\d.e]+,[-\d.e]+)\)" data-id="([^"]+)"', svg.group(0))}
+        return svg.group(1), boxes
+
+    def test_the_whole_map_without_a_selection(self, rover_page):
+        path, nodes = rover_page
+        layout, boxes = self.dom(path)
+        assert layout == "map" and set(boxes) == set(nodes)
+
+    def test_a_selection_draws_its_neighbourhood_alone_in_kind_columns(self, rover_page):
+        path, nodes = rover_page
+        layout, boxes = self.dom(path, "#sel=DEC-daylight")
+        assert layout == "neighbourhood"
+        assert set(boxes) == {"DEC-daylight", "REQ-01", "ASM-01"}         # one step out
+        by_kind = {}
+        for i, (x, y) in boxes.items():
+            by_kind.setdefault(nodes[i], set()).add(x)
+        assert all(len(xs) == 1 for xs in by_kind.values())              # a column per kind, left to right
+        xs = [min(by_kind[k]) for k in KIND_ORDER if k in by_kind]
+        assert xs == sorted(xs) and len(set(xs)) == len(xs) == 3
+
+    def test_the_neighbourhood_off_draws_the_map_and_focus_its_own(self, rover_page):
+        path, nodes = rover_page
+        assert self.dom(path, "#sel=DEC-daylight&hood=0")[0] == "map"
+        layout, boxes = self.dom(path, "#sel=REQ-01&view=focus")
+        assert layout == "focus"
+        # what it rests on to its left, what rests on it to its right: always side by side
+        assert boxes["DEC-daylight"][0] < boxes["REQ-01"][0] < boxes["GOAL-01"][0]
+
+
 def test_the_template_ships_with_the_package():
     """An installed package carries the template: without it in package-data, a wheel holds the module only and
     `specgraph page` cannot find its page."""

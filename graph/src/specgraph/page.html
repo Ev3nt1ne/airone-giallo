@@ -153,14 +153,76 @@ const CFG = {
   // left to right as the design refines: what is wanted, what defeats it, what is chosen against it, what that
   // rests on, what measures it, and what is still missing
   kindOrder: ["objective", "goal", "requirement", "threat", "decision", "assumption", "evidence", "open"],
-  mapMinRows: 8,             // the fewest rows a map column may wrap to (the rows are derived from the view's shape)
   charW: 6.3, boxPad: 26,    // a map box fits its column's longest ID: 6.3 px a character of 10 px monospace, the icon, padding
-  boxH: 18, rowGap: 6, subGap: 8, colGap: 70,
-  sweeps: 8,                 // barycentre passes, each ordering a column by its neighbours' heights (fewer crossings)
+  boxH: 18, rowGap: 6, colGap: 70,
+  mapMinScale: 0.75,         // the map is fitted to the view's width, never smaller than this: a taller map scrolls
+  sweeps: 8,                 // ordering passes, each sorting a column by its neighbours' heights (shorter links, fewer crossings)
   depth: 1,                  // steps out from the selected node, in the neighbourhood and the focus
   focusCap: 40,              // cards a focus column draws before "+N more"
-  cardW: 250, cardH: 74, cardColGap: 120, cardRowGap: 12,
+  cardW: 250, cardH: 74, cardColGap: 90, cardRowGap: 12,   // the gap between card columns holds a link's verb
+  cardMinScale: 0.45,        // cards drawn smaller than this would be unreadable: the drawing is fitted to the width and scrolls
 };
+
+// ---------- layout: pure functions of IDs and links, with no page state and no DOM (the tests run this part alone) ----------
+const natural = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+function kindColumns(ids, kindOf, order) { // [{k, ids}]: one column per kind, in the kind order, then any other kind by name
+  const cols = new Map();
+  for (const id of ids) { const k = kindOf(id); if (!cols.has(k)) cols.set(k, []); cols.get(k).push(id); }
+  const known = order.filter(k => cols.has(k)), rest = [...cols.keys()].filter(k => !order.includes(k));
+  const last = rest.filter(k => k === "(retired)"); // retired nodes, when shown, stand apart at the end
+  return known.concat(rest.filter(k => k !== "(retired)").sort(natural), last).map(k => ({ k, ids: cols.get(k).sort(natural) }));
+}
+function arrange(cols, nbrsOf, sweeps) {
+  // Each column is packed (one row after the other, no gaps) and never split. Over `sweeps` passes, left to right
+  // then back, a column is sorted by where its nodes' neighbours in the other columns sit (their mean row), then
+  // moved as one block to the offset its links pull it to. Every column starts in ID order and the sort is stable,
+  // so the same graph lays out the same whatever order its file lists it in.
+  // Returns id -> row (0 is the top row of the whole layout).
+  const row = new Map(), colOf = new Map();
+  const tallest = Math.max(0, ...cols.map(c => c.ids.length));
+  const pack = c => c.ids.forEach((id, i) => row.set(id, c.off + i));
+  cols.forEach((c, j) => { c.off = Math.floor((tallest - c.ids.length) / 2); pack(c); c.ids.forEach(id => colOf.set(id, j)); });
+  const pull = id => {
+    const ns = nbrsOf(id).filter(x => colOf.has(x) && colOf.get(x) !== colOf.get(id));
+    return ns.length ? ns.reduce((a, x) => a + row.get(x), 0) / ns.length : null;
+  };
+  for (let s = 0; s < sweeps; s++) {
+    for (const c of (s % 2 ? [...cols].reverse() : cols)) {
+      const key = new Map(c.ids.map(id => { const p = pull(id); return [id, p == null ? row.get(id) : p]; }));
+      c.ids.sort((a, b) => key.get(a) - key.get(b)); // stable: a tie keeps the order before, which began as the IDs'
+      const want = c.ids.map((id, i) => { const p = pull(id); return p == null ? null : p - i; }).filter(v => v != null);
+      if (want.length) c.off = Math.round(want.reduce((a, b) => a + b, 0) / want.length);
+      pack(c);
+    }
+  }
+  const top = Math.min(0, ...row.values());
+  for (const [id, r] of row) row.set(id, r - top);
+  return row;
+}
+function columnGeometry(cols, row, width, bh, rowGap, colGap, top) {
+  // boxes of height bh, a column's width from `width(k)`, rows `bh + rowGap` apart, columns `colGap` apart
+  const P = new Map(), heads = []; let x = 0, rows = 0;
+  for (const c of cols) {
+    const w = width(c.k);
+    for (const id of c.ids) { P.set(id, { x, y: top + row.get(id) * (bh + rowGap), w, h: bh }); rows = Math.max(rows, row.get(id) + 1); }
+    heads.push({ k: c.k, x, w, n: c.ids.length });
+    x += w + colGap;
+  }
+  return { P, heads, box: { x: -10, y: 0, w: Math.max(x - colGap + 20, 200), h: top + rows * (bh + rowGap) + 10 } };
+}
+function linkLength(P, links, straight) {
+  // the measure the layout shortens: over every link, how far it runs across plus how far it runs up or down, from
+  // one box's centre to the other's (with `straight`, the straight distance instead)
+  let s = 0;
+  for (const [a, b] of links) {
+    const p = P.get(a), q = P.get(b);
+    if (!p || !q) continue;
+    const dx = Math.abs(p.x + p.w / 2 - q.x - q.w / 2), dy = Math.abs(p.y + p.h / 2 - q.y - q.h / 2);
+    s += straight ? Math.hypot(dx, dy) : dx + dy;
+  }
+  return s;
+}
+// ---------- end of layout ----------
 // a kind's colour is its family's (ends, ours, not ours, what changes truth, the gap marker); its shape is its own
 const FAMILY_COL = { objective: "#6d3fc0", goal: "#6d3fc0", requirement: "#1f63c6", decision: "#1f63c6",
   assumption: "#178a5a", threat: "#c8243f", evidence: "#c8243f", open: "#5f6670" };
@@ -229,7 +291,6 @@ for (const e of D.edges) {
   deps.get(dependent).push({ id: base, e });
   rdeps.get(base).push({ id: dependent, e });
 }
-const natural = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const kindName = n => n.live ? (n.kind || "(no kind)") : "(retired)";
 const isAssertion = n => D.assertion_kinds.includes(n.kind);
@@ -381,11 +442,17 @@ function lineSample(f, verb) {
 let DRAG = null; // one pan at a time; the window's listeners are registered once
 addEventListener("mousemove", ev => { if (!DRAG) return; DRAG.t.x = ev.clientX - DRAG.x; DRAG.t.y = ev.clientY - DRAG.y; DRAG.moved = true; DRAG.apply(); });
 addEventListener("mouseup", () => { if (DRAG) DRAG.svg.classList.remove("drag"); setTimeout(() => { DRAG = null; }, 0); });
-function panZoom(svg, g, keep) {
+function panZoom(svg, g, keep, scroll) {
+  // the wheel zooms; with `scroll` (a drawing taller than the view) it scrolls, Shift+wheel sideways, Ctrl+wheel zooms
   const t = keep || { k: 1, x: 0, y: 0 };
   const apply = () => g.setAttribute("transform", `translate(${t.x},${t.y}) scale(${t.k})`);
   svg.addEventListener("wheel", ev => {
     ev.preventDefault();
+    if (scroll && !ev.ctrlKey && !ev.metaKey) {
+      const d = ev.deltaMode === 1 ? 16 : 1;
+      if (ev.shiftKey) t.x -= (ev.deltaX || ev.deltaY) * d; else { t.x -= ev.deltaX * d; t.y -= ev.deltaY * d; }
+      apply(); return;
+    }
     const r = svg.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
     const k = Math.max(0.1, Math.min(6, t.k * Math.exp(-ev.deltaY * 0.0015)));
     t.x = mx - (mx - t.x) * k / t.k; t.y = my - (my - t.y) * k / t.k; t.k = k; apply();
@@ -397,21 +464,18 @@ function panZoom(svg, g, keep) {
     const k = Math.min((r.width - 2 * pad) / Math.max(box.w, 1), (r.height - 2 * pad - 30) / Math.max(box.h, 1), maxK || 1.4);
     t.k = Math.max(k, 0.05); t.x = (r.width - box.w * t.k) / 2 - box.x * t.k; t.y = Math.max(pad + 30, (r.height - box.h * t.k) / 2) - box.y * t.k; apply();
   };
+  const fitWidth = (box, pad, minK, maxK) => { // the whole width, never below minK; the top in view, the rest a scroll away
+    const r = svg.getBoundingClientRect(); pad = pad || 30;
+    t.k = Math.max(minK, Math.min((r.width - 2 * pad) / Math.max(box.w, 1), maxK));
+    t.x = Math.max(pad, (r.width - box.w * t.k) / 2) - box.x * t.k;
+    t.y = Math.max(pad + 30, box.h * t.k < r.height - 2 * pad - 30 ? (r.height - box.h * t.k) / 2 : 0) - box.y * t.k; apply();
+  };
   apply();
-  return { t, apply, fit };
+  return { t, apply, fit, fitWidth };
 }
-function edgePath(a, b, span, vert) { // a, b: {x, y, w, h}; a curve from the side of a facing b to the side of b facing a.
+function edgePath(a, b, span) { // a, b: {x, y, w, h}; a curve from the side of a facing b to the side of b facing a.
   // A link that skips a column (its ends further apart than `span`, the gap between two neighbouring columns) bows
-  // upward, so it passes over the nodes between its ends instead of behind them. With `vert` the kinds are rows: the
-  // curve leaves from the top or the bottom, and a link that skips a row bows to the right.
-  if (vert) {
-    const ax = a.x + a.w / 2, bx = b.x + b.w / 2;
-    if (Math.abs(a.y - b.y) < 1) { const y = a.y + a.h, dy = 24 + Math.abs(ax - bx) * 0.1; return { d: `M${ax},${y} C${ax},${y + dy} ${bx},${y + dy} ${bx},${y + 3}`, mx: (ax + bx) / 2, my: y + dy * 0.75 }; }
-    const down = b.y > a.y, ay = down ? a.y + a.h : a.y, by = down ? b.y - 2 : b.y + b.h + 2, dy = (by - ay) * 0.45;
-    const gap = Math.abs(by - ay), bow = span && gap > span * 1.5 ? 0.3 * (gap - span) + 0.8 * Math.max(a.w, b.w) : 0;
-    const c1x = ax + bow, c2x = bx + bow;
-    return { d: `M${ax},${ay} C${c1x},${ay + dy} ${c2x},${by - dy} ${bx},${by}`, mx: (ax + 3 * c1x + 3 * c2x + bx) / 8, my: (ay + by) / 2 };
-  }
+  // upward, so it passes over the nodes between its ends instead of behind them.
   const ay = a.y + a.h / 2, by = b.y + b.h / 2;
   if (Math.abs(a.x - b.x) < 1) { const x = a.x + a.w, dx = 30 + Math.abs(ay - by) * 0.15; return { d: `M${x},${ay} C${x + dx},${ay} ${x + dx},${by} ${x + 3},${by}`, mx: x + dx * 0.75, my: (ay + by) / 2 }; }
   const fwd = b.x > a.x, ax = fwd ? a.x + a.w : a.x, bx = fwd ? b.x - 2 : b.x + b.w + 2, dx = (bx - ax) * 0.45;
@@ -419,17 +483,10 @@ function edgePath(a, b, span, vert) { // a, b: {x, y, w, h}; a curve from the si
   const c1y = ay - bow, c2y = by - bow;
   return { d: `M${ax},${ay} C${ax + dx},${c1y} ${bx - dx},${c2y} ${bx},${by}`, mx: (ax + bx) / 2, my: (ay + 3 * c1y + 3 * c2y + by) / 8 };
 }
-function crackPath(a, b, vert) { // contradicts: the legend's crack, a zigzag on the straight line, ending straight for its mark
-  let ax, ay, bx, by;
-  if (vert) {
-    const down = b.y > a.y + 1 || Math.abs(a.y - b.y) < 1;
-    ax = a.x + a.w / 2; bx = b.x + b.w / 2;
-    ay = down ? a.y + a.h : a.y; by = Math.abs(a.y - b.y) < 1 ? b.y + b.h + 3 : down ? b.y - 2 : b.y + b.h + 2;
-  } else {
-    const fwd = b.x > a.x + 1 || Math.abs(a.x - b.x) < 1;
-    ay = a.y + a.h / 2; by = b.y + b.h / 2;
-    ax = fwd ? a.x + a.w : a.x; bx = Math.abs(a.x - b.x) < 1 ? b.x + b.w + 3 : fwd ? b.x - 2 : b.x + b.w + 2;
-  }
+function crackPath(a, b) { // contradicts: the legend's crack, a zigzag on the straight line, ending straight for its mark
+  const fwd = b.x > a.x + 1 || Math.abs(a.x - b.x) < 1;
+  const ay = a.y + a.h / 2, by = b.y + b.h / 2;
+  const ax = fwd ? a.x + a.w : a.x, bx = Math.abs(a.x - b.x) < 1 ? b.x + b.w + 3 : fwd ? b.x - 2 : b.x + b.w + 2;
   const len = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / len, uy = (by - ay) / len, px = -uy, py = ux;
   const steps = Math.max(2, Math.floor((len - 14) / 9));
   let d = `M${ax},${ay}`;
@@ -440,7 +497,7 @@ function crackPath(a, b, vert) { // contradicts: the legend's crack, a zigzag on
   return { d: d + ` L${bx},${by}`, mx: (ax + bx) / 2, my: (ay + by) / 2 };
 }
 function drawEdge(e, a, b, layer, opts) {
-  const F = famOf(e.family), crack = e.verb === "contradicts", p = crack ? crackPath(a, b, opts.vert) : edgePath(a, b, opts.span, opts.vert);
+  const F = famOf(e.family), crack = e.verb === "contradicts", p = crack ? crackPath(a, b) : edgePath(a, b, opts.span);
   const path = el("path", { d: p.d, fill: "none", stroke: F.col, "stroke-width": opts.w || F.w, "stroke-dasharray": crack ? "" : F.dash,
     "stroke-linejoin": "round", "stroke-opacity": opts.opacity == null ? 1 : opts.opacity }, layer);
   if (opts.marker) path.setAttribute("marker-end", `url(#${crack ? "m-crack" : F.end})`);
@@ -449,74 +506,12 @@ function drawEdge(e, a, b, layer, opts) {
 }
 
 // ---------- the map: every node in a column by kind ----------
-function columnsOf(ids) { // kind -> [ids], in the kind order, each column ordered by barycentre passes
-  const cols = new Map();
-  for (const id of ids) { const k = kindName(N.get(id)); if (!cols.has(k)) cols.set(k, []); cols.get(k).push(id); }
-  const order = CFG.kindOrder.filter(k => cols.has(k)).concat([...cols.keys()].filter(k => !CFG.kindOrder.includes(k) && k !== "(retired)").sort(), cols.has("(retired)") ? ["(retired)"] : []);
-  for (const k of order) cols.get(k).sort(natural);
-  const pos = new Map(), colOf = new Map(), inSet = new Set(ids);
-  const setPos = () => { for (const k of order) cols.get(k).forEach((id, i, a) => { pos.set(id, a.length > 1 ? i / (a.length - 1) : 0.5); colOf.set(id, k); }); };
-  setPos();
-  const nb = id => deps.get(id).concat(rdeps.get(id)).map(r => r.id).filter(x => inSet.has(x) && colOf.get(x) !== colOf.get(id));
-  for (let s = 0; s < CFG.sweeps; s++) {
-    for (const k of order) {
-      const key = new Map(cols.get(k).map(id => { const ns = nb(id); return [id, ns.length ? ns.reduce((a, x) => a + pos.get(x), 0) / ns.length : pos.get(id)]; }));
-      cols.get(k).sort((a, b) => (key.get(a) - key.get(b)) || natural(a, b));
-    }
-    setPos();
-  }
-  return { order, cols };
+function kindLayout(ids, nbrsOf, width, bh, rowGap, colGap) {
+  // a column per kind, left to right in the kind order, never split; each packed and ordered to shorten its links
+  const cols = kindColumns(ids, id => kindName(N.get(id)), CFG.kindOrder);
+  return columnGeometry(cols, arrange(cols, nbrsOf, CFG.sweeps), width, bh, rowGap, colGap, 44);
 }
-function geometry(C, rowsCap, bw, bh, rowGap, subGap, colGap) {
-  const rowH = bh + rowGap;
-  const layout = C.order.map(k => { const ids = C.cols.get(k); const sub = Math.ceil(ids.length / rowsCap); return { k, ids, sub, rows: Math.ceil(ids.length / sub), bw: bw(k) }; });
-  const maxRows = Math.max(1, ...layout.map(c => c.rows));
-  const P = new Map(), heads = []; let x = 0;
-  for (const c of layout) {
-    const y0 = 44 + (maxRows - c.rows) * rowH / 2;
-    c.ids.forEach((id, i) => P.set(id, { x: x + Math.floor(i / c.rows) * (c.bw + subGap), y: y0 + (i % c.rows) * rowH, w: c.bw, h: bh }));
-    const w = c.sub * c.bw + (c.sub - 1) * subGap;
-    heads.push({ k: c.k, x, w, n: c.ids.length });
-    x += w + colGap;
-  }
-  return { P, heads, box: { x: -10, y: 0, w: Math.max(x - colGap + 20, 200), h: 44 + maxRows * rowH + 10 } };
-}
-function rowGeometry(C, perRow, bw, bh, gapAlong, subGap, gapAcross) {
-  // the kinds as rows, top to bottom in the kind order, each row's nodes left to right, wrapped every `perRow`
-  const layout = C.order.map(k => { const ids = C.cols.get(k); const sub = Math.ceil(ids.length / perRow); return { k, ids, sub, per: Math.ceil(ids.length / sub) }; });
-  const maxPer = Math.max(1, ...layout.map(r => r.per)), pitch = bw + gapAlong;
-  const P = new Map(), heads = []; let y = 0;
-  for (const r of layout) {
-    const x0 = (maxPer - r.per) * pitch / 2;
-    r.ids.forEach((id, i) => P.set(id, { x: x0 + (i % r.per) * pitch, y: y + 20 + Math.floor(i / r.per) * (bh + subGap), w: bw, h: bh }));
-    const h = 20 + r.sub * bh + (r.sub - 1) * subGap;
-    heads.push({ k: r.k, x: 0, y, h, n: r.ids.length });
-    y += h + gapAcross;
-  }
-  return { P, heads, box: { x: -10, y: -6, w: Math.max(maxPer * pitch - gapAlong + 20, 200), h: y - gapAcross + 12 } };
-}
-function bestRows(C, viewW, viewH, bw, bh, gapAlong, subGap, gapAcross) {
-  const widest = Math.max(1, ...C.order.map(k => C.cols.get(k).length));
-  const want = Math.log(Math.max(viewW, 1) / Math.max(viewH, 1));
-  let best = null;
-  for (let r = 1; r <= widest; r++) {
-    const g = rowGeometry(C, r, bw, bh, gapAlong, subGap, gapAcross), d = Math.abs(Math.log(g.box.w / g.box.h) - want);
-    if (!best || d < best.d - 1e-9) best = { d, r, g };
-  }
-  return best;
-}
-const fitScale = (box, w, h) => Math.min(w / Math.max(box.w, 1), h / Math.max(box.h, 1));
-function bestGeometry(C, viewW, viewH, bw, bh, rowGap, subGap, colGap) {
-  // derived: the rows per column whose layout's width-to-height ratio is nearest the view's, so a fit fills the view
-  const tallest = Math.max(1, ...C.order.map(k => C.cols.get(k).length));
-  const want = Math.log(Math.max(viewW, 1) / Math.max(viewH, 1));
-  let best = null;
-  for (let r = Math.min(CFG.mapMinRows, tallest); r <= tallest; r++) {
-    const g = geometry(C, r, bw, bh, rowGap, subGap, colGap), d = Math.abs(Math.log(g.box.w / g.box.h) - want);
-    if (!best || d < best.d - 1e-9) best = { d, r, g };
-  }
-  return best;
-}
+const linked = id => deps.get(id).concat(rdeps.get(id)).map(r => r.id);
 const MAP = { key: null };
 function nodeEvents(layer) {
   layer.addEventListener("mouseover", ev => { const x = ev.target.closest("[data-id]"); if (x) showTip(ev, N.get(x.dataset.id)); });
@@ -529,14 +524,13 @@ function drawMap(view) {
   if (!live.length) { view.innerHTML = `<div class="empty-note">The graph has no nodes yet. Add them to the graph file and write the page again.</div>`; hint("Map"); return; }
   const hood = S.hood && S.sel ? neighbourhood(S.sel, S.depth) : null;
   if (hood) return drawCards(view, hood);
-  const svg = el("svg", {}); view.appendChild(svg);
+  const svg = el("svg", { "data-layout": "map" }); view.appendChild(svg);
   const g = el("g", {}, svg);
-  const key = live.map(n => n.id).join(" ") + "|" + view.clientWidth + "x" + view.clientHeight;
+  const key = live.map(n => n.id).join(" "); // the layout reads the nodes and every link, never the filters or the view
   if (MAP.key !== key) {
-    const C = columnsOf(live.map(n => n.id));
-    const bw = new Map(C.order.map(k => [k, Math.ceil(CFG.boxPad + (Math.max(...C.cols.get(k).map(id => id.length)) + 2) * CFG.charW)]));
-    const best = bestGeometry(C, view.clientWidth, view.clientHeight, k => bw.get(k), CFG.boxH, CFG.rowGap, CFG.subGap, CFG.colGap);
-    Object.assign(MAP, best.g, { key, t: null });
+    const ids = live.map(n => n.id), inSet = new Set(ids), bw = new Map();
+    for (const id of ids) { const k = kindName(N.get(id)); bw.set(k, Math.max(bw.get(k) || 0, Math.ceil(CFG.boxPad + (id.length + 2) * CFG.charW))); }
+    Object.assign(MAP, kindLayout(ids, id => linked(id).filter(x => inSet.has(x)), k => bw.get(k), CFG.boxH, CFG.rowGap, CFG.colGap), { key, t: null });
   }
   const vis = id => shown(N.get(id));
   for (const h of MAP.heads) {
@@ -574,11 +568,12 @@ function drawMap(view) {
   }
   nodeEvents(ng);
   ng.addEventListener("dblclick", ev => { const x = ev.target.closest("[data-id]"); if (x) { S.hood = true; document.getElementById("hood").checked = true; select(x.dataset.id); } });
-  const pz = panZoom(svg, g, MAP.t);
-  if (!MAP.t) { MAP.t = pz.t; pz.fit(MAP.box); }
-  toolbar(view, [["Fit", () => pz.fit(MAP.box)]], null);
-  hint("Map: a column per kind; a box's fill and border are its state" + (S.place ? " on " + S.place : " (its worst over its places; a strip shows the spread)") +
-    ". Click a node to read it" + (S.hood ? " and see its neighbourhood alone" : "") + ". Wheel zooms, drag pans.");
+  const pz = panZoom(svg, g, MAP.t, true);
+  const fitWidth = () => pz.fitWidth(MAP.box, 30, CFG.mapMinScale, 1.4);
+  if (!MAP.t) { MAP.t = pz.t; fitWidth(); }
+  toolbar(view, [["Fit width", fitWidth], ["Fit all", () => pz.fit(MAP.box)]], null);
+  hint("Map: a column per kind, ordered to keep links short; a box's fill and border are its state" + (S.place ? " on " + S.place : " (its worst over its places; a strip shows the spread)") +
+    ". Click a node to read it" + (S.hood ? " and see its neighbourhood alone" : "") + ". Wheel scrolls, Ctrl+wheel zooms, drag pans.");
 }
 
 // ---------- cards: the neighbourhood (the map, cut to one node) and the focus ----------
@@ -613,40 +608,43 @@ function card(parent, id, pt) {
   }
 }
 function drawCards(view, hood) {
-  const svg = el("svg", {}); view.appendChild(svg);
+  const svg = el("svg", { "data-layout": "neighbourhood" }); view.appendChild(svg);
   const g = el("g", {}, svg);
-  const C = columnsOf([...hood.keys()]);
-  // the kinds as columns, or as rows (the objective on top, as the design refines downward): whichever draws larger
-  const VW = view.clientWidth, VH = view.clientHeight - 40;
-  const cols = bestGeometry(C, VW, VH, () => CFG.cardW, CFG.cardH, CFG.cardRowGap, 14, CFG.cardColGap).g;
-  const rows = bestRows(C, VW, VH, CFG.cardW, CFG.cardH, 40, 12, 46).g;
-  const vert = fitScale(rows.box, VW, VH) > fitScale(cols.box, VW, VH) * 1.05;
-  const { P, heads, box } = vert ? rows : cols;
+  // the shown nodes alone, packed in their kind columns and ordered by the links drawn among them
+  const drawn = id => deps.get(id).concat(rdeps.get(id)).filter(r => hood.has(r.id) && edgeOn(r.e)).map(r => r.id);
+  const { P, heads } = kindLayout([...hood.keys()], drawn, () => CFG.cardW, CFG.cardH, CFG.cardRowGap, CFG.cardColGap);
   for (const h of heads) {
-    const t = el("text", vert ? { x: h.x, y: h.y + 12, class: "colhead", fill: FAMILY_COL[h.k] || "#6b6f78" } : { x: h.x, y: 16, class: "colhead", fill: FAMILY_COL[h.k] || "#6b6f78" }, g);
-    t.textContent = h.k.toUpperCase() + (vert ? `  ·  ${h.n}` : "");
-    if (!vert) { const s = el("text", { x: h.x, y: 31, class: "colsub" }, g); s.textContent = `${h.n} node${h.n === 1 ? "" : "s"}`; }
+    const t = el("text", { x: h.x, y: 16, class: "colhead", fill: FAMILY_COL[h.k] || "#6b6f78" }, g); t.textContent = h.k.toUpperCase();
+    const s = el("text", { x: h.x, y: 31, class: "colsub" }, g); s.textContent = `${h.n} node${h.n === 1 ? "" : "s"}`;
   }
   const eg = el("g", {}, g), lg = el("g", {}, g), ng = el("g", {}, g);
   for (const e of D.edges) {
     if (!edgeOn(e) || !P.has(e.from) || !P.has(e.to)) continue;
     const near = e.from === S.sel || e.to === S.sel;
-    drawEdge(e, P.get(e.from), P.get(e.to), eg, { w: near ? 2.4 : 1.6, opacity: near ? 1 : 0.55, marker: true, label: lg,
-      span: vert ? 46 + 20 + 10 : CFG.cardColGap + 10, vert });
+    drawEdge(e, P.get(e.from), P.get(e.to), eg, { w: near ? 2.4 : 1.6, opacity: near ? 1 : 0.55, marker: true, label: lg, span: CFG.cardColGap + 10 });
   }
   for (const [id, pt] of P) card(ng, id, pt);
   g.querySelectorAll(".colhead, .colsub").forEach(t => g.appendChild(t)); // headings over the links, on their halo
   nodeEvents(ng);
-  // room for the links that bow over a column (upward) or over a row (to the right)
-  if (vert) box.w += 0.9 * CFG.cardW; else { box.y -= 0.3 * box.w; box.h += 0.3 * box.w; }
-  const pz = panZoom(svg, g);
-  pz.fit(box, 30, 1.2);
-  toolbar(view, [["Fit", () => pz.fit(box, 30, 1.2)], ["Whole map", () => { S.hood = false; document.getElementById("hood").checked = false; update(); }]], depthSelect());
-  hint(`Neighbourhood of ${S.sel}: the nodes within ${S.depth} step${S.depth > 1 ? "s" : ""} of it over the links drawn, a ${vert ? "row" : "column"} per kind. Click a card to move there.`);
+  const fit = cardsFit(svg, g);
+  toolbar(view, [["Fit", fit], ["Whole map", () => { S.hood = false; document.getElementById("hood").checked = false; update(); }]], depthSelect());
+  hint(`Neighbourhood of ${S.sel}: the nodes within ${S.depth} step${S.depth > 1 ? "s" : ""} of it over the links drawn, a column per kind, packed and ordered to keep links short. Click a card to move there.`);
+}
+function cardsFit(svg, g) {
+  // the whole drawing in view, measured as drawn (links that bow over a column included); one too tall to read that
+  // way is fitted to the width instead, and scrolls
+  const b = g.getBBox(), box = { x: b.x - 10, y: b.y - 10, w: b.width + 20, h: b.height + 20 };
+  const r = svg.getBoundingClientRect();
+  const whole = Math.min((r.width - 60) / Math.max(box.w, 1), (r.height - 90) / Math.max(box.h, 1));
+  const tall = whole < CFG.cardMinScale;
+  const pz = panZoom(svg, g, null, tall);
+  const fit = tall ? () => pz.fitWidth(box, 30, CFG.cardMinScale, 1.2) : () => pz.fit(box, 30, 1.2);
+  fit();
+  return fit;
 }
 function drawFocus(view) {
   if (!S.sel) { view.innerHTML = `<div class="empty-note">Select a node (click it on the map, in the list, or search its ID) to see what it rests on and what rests on it.</div>`; hint("Focus"); return; }
-  const svg = el("svg", {}); view.appendChild(svg);
+  const svg = el("svg", { "data-layout": "focus" }); view.appendChild(svg);
   const g = el("g", {}, svg);
   const layer = new Map([[S.sel, 0]]);
   const walk = (adj, sign) => {
@@ -675,41 +673,32 @@ function drawFocus(view) {
     cols.set(l, keep);
   };
   for (let d = 1; d <= S.depth; d++) { place(-d); place(d); }
-  // side by side (what it rests on to the left), or stacked (what it rests on above, as truth hangs down in the
-  // method's picture): whichever draws larger
-  const maxN = Math.max(1, ...[...cols.values()].map(c => c.length)), totalH = maxN * (CH + GY);
-  const steps = 2 * S.depth + 1, RX = 30, RY = 64, VW = view.clientWidth, VH = view.clientHeight - 40;
-  const across = { x: -10, y: 0, w: steps * (CW + GX) - GX + 20, h: 44 + totalH };
-  const stacked = { x: -10, y: 0, w: maxN * (CW + RX) - RX + 20, h: steps * (CH + RY) };
-  const vert = fitScale(stacked, VW, VH) > fitScale(across, VW, VH) * 1.05;
-  for (const [l, ids] of cols) {
-    ids.forEach((id, i) => P.set(id, vert
-      ? { x: (maxN - ids.length) * (CW + RX) / 2 + i * (CW + RX), y: 24 + (l + S.depth) * (CH + RY), w: CW, h: CH }
-      : { x: (l + S.depth) * (CW + GX), y: 44 + (totalH - ids.length * (CH + GY)) / 2 + i * (CH + GY), w: CW, h: CH }));
-  }
-  for (let l = -S.depth; l <= S.depth; l++) {
-    const c = (cols.get(l) || []).length, x = vert ? 0 : (l + S.depth) * (CW + GX), y = vert ? 16 + (l + S.depth) * (CH + RY) : 16;
-    const t = el("text", { x, y, class: "colhead", fill: "#6b6f78" }, g);
-    const back = vert ? "↑" : "←", on = vert ? "↓" : "→";
-    t.textContent = l === 0 ? "SELECTED" : l < 0 ? (l === -1 ? `${back} IT RESTS ON` : `${back} ${-l} STEPS BACK`) : (l === 1 ? `RESTS ON IT ${on}` : `${l} STEPS ON ${on}`);
-    if (l !== 0) t.textContent += vert ? `  ·  ${c}` + (more.get(l) ? `, +${more.get(l)} more not drawn` : "") : "";
-    if (!vert) { const s = el("text", { x, y: 31, class: "colsub" }, g); s.textContent = l === 0 ? "" : `${c} node${c === 1 ? "" : "s"}` + (more.get(l) ? `, +${more.get(l)} more not drawn` : ""); }
+  // side by side, what it rests on to the left and what rests on it to the right; each step's column packed and
+  // ordered by the links drawn, as the map's kind columns are
+  const steps = [];
+  for (let l = -S.depth; l <= S.depth; l++) steps.push({ k: l, ids: cols.get(l) || [] });
+  const kept = new Set(steps.flatMap(c => c.ids));
+  const drawn = id => deps.get(id).concat(rdeps.get(id)).filter(r => kept.has(r.id) && edgeOn(r.e)).map(r => r.id);
+  const geo = columnGeometry(steps, arrange(steps, drawn, CFG.sweeps), () => CW, CH, GY, GX, 44);
+  for (const [id, pt] of geo.P) P.set(id, pt);
+  for (const h of geo.heads) {
+    const l = h.k, c = h.n;
+    const t = el("text", { x: h.x, y: 16, class: "colhead", fill: "#6b6f78" }, g);
+    t.textContent = l === 0 ? "SELECTED" : l < 0 ? (l === -1 ? "← IT RESTS ON" : `← ${-l} STEPS BACK`) : (l === 1 ? "RESTS ON IT →" : `${l} STEPS ON →`);
+    const s = el("text", { x: h.x, y: 31, class: "colsub" }, g); s.textContent = l === 0 ? "" : `${c} node${c === 1 ? "" : "s"}` + (more.get(l) ? `, +${more.get(l)} more not drawn` : "");
   }
   const eg = el("g", {}, g), lg = el("g", {}, g), ng = el("g", {}, g);
   for (const e of D.edges) {
     if (!edgeOn(e) || !P.has(e.from) || !P.has(e.to)) continue;
     const near = e.from === S.sel || e.to === S.sel;
-    drawEdge(e, P.get(e.from), P.get(e.to), eg, { w: near ? 2.4 : 1.6, opacity: near ? 1 : 0.55, marker: true, label: lg, span: vert ? RY + 10 : GX + 10, vert });
+    drawEdge(e, P.get(e.from), P.get(e.to), eg, { w: near ? 2.4 : 1.6, opacity: near ? 1 : 0.55, marker: true, label: lg, span: GX + 10 });
   }
   for (const [id, pt] of P) card(ng, id, pt);
   g.querySelectorAll(".colhead, .colsub").forEach(t => g.appendChild(t)); // headings over the links, on their halo
   nodeEvents(ng);
-  const box = vert ? stacked : across;
-  if (vert) box.w += 0.9 * CW; else { box.y -= 0.3 * box.w; box.h += 0.3 * box.w; } // room for the links that bow
-  const pz = panZoom(svg, g);
-  pz.fit(box, 30, 1.2);
-  toolbar(view, [["Fit", () => pz.fit(box, 30, 1.2)]], depthSelect());
-  hint(`Focus on ${S.sel}: ${vert ? "above" : "to the left"}, what it rests on (what it requires or awaits, its satisfiers, the threats against it and their defenders, its evidence); ${vert ? "below" : "to the right"}, what rests on it.`);
+  const fit = cardsFit(svg, g);
+  toolbar(view, [["Fit", fit]], depthSelect());
+  hint(`Focus on ${S.sel}: to the left, what it rests on (what it requires or awaits, its satisfiers, the threats against it and their defenders, its evidence); to the right, what rests on it.`);
 }
 function depthSelect() {
   const sel = document.createElement("select");

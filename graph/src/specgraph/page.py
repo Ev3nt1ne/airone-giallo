@@ -11,7 +11,8 @@ and filters what this module took from the engine.
 The page has four views: the neighbourhood of the selected node (its links, a chosen number of steps out), the map
 (every node in a column by kind), the focus (what the node rests on to one side, what rests on it to the other) and
 the places (the grid of the graph's own `meta.axes`, each place with its counts). The template beside this module,
-`page.html`, holds the presentation; the model is embedded in it as JSON.
+`page.html`, holds the presentation and the layout (each column whole and packed, its nodes ordered by where their
+neighbours sit, in a block of pure functions the tests run alone); the model is embedded in it as JSON.
 
 Read-only: the graph file is never written. The page goes to the system's temporary folder unless `--out` names a
 path, since a generated page inside a repository is one commit away from being mistaken for a source.

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "specgraph"
-version = "0.4.1"
+version = "0.4.2"
 description = "A specification graph whose truth is computed place by place, with its lint and its read side."
 readme = "README.md"
 license = {text = "MIT"}

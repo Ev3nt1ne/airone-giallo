@@ -209,11 +209,14 @@ graph as it was at a commit or date). The page holds what the engine computed fo
 it out in the documentation's visual language: a kind by its shape and its family's colour, a link by its family's
 line and end, a state by its badge.
 
-- **Click a node to see its neighbourhood alone**: the nodes within a chosen number of steps, by kind, each link read
-  by its verb. The panel beside it says what the node is, how it is known (given, argued or measured) and, place by
-  place, the engine's own reasons for what holds and what does not.
-- **The map** shows every node in a column by its kind; **the focus** shows what one node rests on and what rests on
-  it; **the places** lay out the graph's own axes, each place with its counts, and list the nodes on the chosen one.
+- **Click a node to see its neighbourhood alone**: the nodes within a chosen number of steps, packed together in
+  their kind columns, each link read by its verb. The panel beside it says what the node is, how it is known (given,
+  argued or measured) and, place by place, the engine's own reasons for what holds and what does not.
+- **The map** shows every node in one column for its kind, never split: a tall map scrolls (Ctrl+wheel zooms). In
+  every view a column's nodes are ordered by where their neighbours sit, so links run short and mostly level, and the
+  same graph always lays out the same. **The focus** shows what one node rests on to its left and what rests on it to
+  its right; **the places** lay out the graph's own axes, each place with its counts, and list the nodes on the
+  chosen one.
 - A failure from evidence that contradicts, a claim beyond its evidence, stale evidence, and a threat defended on
   credit each have their own mark. Search finds a node by its ID or words; filters keep a state, a kind, a knowledge
   state or a link family.

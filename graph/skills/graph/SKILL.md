@@ -46,8 +46,9 @@ contradiction is raised, not edited away.
   (`draw ID… --batch FILE`). *A neighbourhood is checked at a glance in a picture and rebuilt by hand from a list of
   IDs, and the after picture marks what the change touches and nothing else.*
 - `specgraph lint` prints the errors, one count line per warning, the evidence line (stale, not checkable, recording
-  nothing), and the engine's line (how many assertions fail somewhere, how many are not argued yet, how many threats
-  are undefended or defended only on credit); `lint --list CODE` names the nodes behind a count, and `why ID` says
+  nothing), and the engine's line (how many assertions fail somewhere, naming those evidence contradicts; how many
+  are not argued yet, naming those their own evidence alone holds back; how many threats are undefended or defended
+  only on credit); `lint --list CODE` names the nodes behind a count, and `why ID` says
   why. Stale evidence keeps its bound and reaches no place: what it alone backs is not argued yet, and what it
   contradicts is held back, never failed, until it is renewed or retired. **Zero errors is the bar;
   warnings are read, not zeroed.** *An error is a contradiction in the file; a warning is a judgement the lint cannot
@@ -147,6 +148,7 @@ After recording a figure (the project's verify method says how a figure is estab
     - {op: add_edge, after_edge: [DEC-daylight, needs-one, REQ-01], line: "{from: ATK-01, family: attacks, to: REQ-01}"}
     - {op: set_statement, id: REQ-01, statement: "…"}
     - {op: set_status, id: DEC-daylight, status: retired}
+    - {op: set_fields, id: ASM-02, fields: "about: agent, support: satisfier"}   # a field it has is changed in place
     - {op: remove_edge, from: A, family: needs-all, to: B}
   ```
 

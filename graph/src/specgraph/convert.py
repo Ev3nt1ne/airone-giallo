@@ -18,6 +18,8 @@ the places and the project's values in `meta`). What is not, the report lists:
     checks, which now bound what they back;
   - the attributes the method asks for that version 1 never had (`settleable`, an evidence's `source`): never
     guessed, the lint lists them (W10);
+  - a field version 2 does not know, kept as it was; an evidence's `system` among them, which version 2 calls
+    `stand_in` and never reads as it, since version 1's named the places themselves as often as a stand-in;
   - the links no row of the version 2 families allows: written as they were, so the engine reads them as version 1
     did, and the lint reports each (W0) with its diagnosis;
   - the statuses version 2 drops (`suspect`, `open`) and renames (`superseded` -> `retired`).
@@ -27,7 +29,7 @@ from pathlib import Path
 import yaml
 
 from .graph_file import fingerprint, flow, read_graph_file, scalar
-from .schema import KINDS, NODE_FIELDS, family_allows, verb
+from .schema import KINDS, NODE_FIELDS, RENAMED, family_allows, verb
 
 KIND_MAP = {"expectation": "assumption", "check": "evidence", "question": "open"}
 GONE_KINDS = ("justification", "record")
@@ -170,6 +172,14 @@ def convert(data):
             if k not in NODE_FIELDS:
                 unknown.setdefault(k, []).append(n["id"])
     for k, ids in sorted(unknown.items()):
+        if k in RENAMED:
+            # version 1's `system` named whatever produced the evidence, the places themselves as often as a stand-in:
+            # read as `stand_in` it would ask a bridge of evidence that needs none, so it is mapped to nothing
+            report["could not map"].append(
+                f"`{k}` on {len(ids)} node(s): now `{RENAMED[k]}`, and not read as it: kept as it was, read by no "
+                f"tool (W10); where it names a stand-in the evidence was measured on, write it as `{RENAMED[k]}` and "
+                f"give the evidence a bridge (W6): {', '.join(ids)}")
+            continue
         report["could not map"].append(f"`{k}` on {len(ids)} node(s), a field version 2 does not know: kept as it "
                                        f"was, read by no tool (W10): {', '.join(ids)}")
     if any(n.get("kind") == "evidence" for n in nodes):

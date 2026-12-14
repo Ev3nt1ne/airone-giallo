@@ -17,7 +17,7 @@ nodes:
   - {id: DEC-daylight, kind: decision, statement: "The rover drives only in daylight.", where: "design.md §2"}
   - {id: DEC-blind-stop, kind: decision, statement: "When the camera's image degrades, the rover stops, and moves again only once the image is clear.", where: "design.md §2"}
   - {id: ATK-01, kind: threat, statement: "A dust storm blinds the camera.", where: "design.md §3"}
-  - {id: EVD-01, kind: evidence, source: test, system: "the hardware-in-the-loop bench", commit: "4f2e9a1", paths: [tests/test_blind_stop.py], statement: "On the bench, the rover stops within half a second of a degraded image.", where: "design.md §4"}
+  - {id: EVD-01, kind: evidence, source: test, stand_in: "the hardware-in-the-loop bench", commit: "4f2e9a1", paths: [tests/test_blind_stop.py], statement: "On the bench, the rover stops within half a second of a degraded image.", where: "design.md §4"}
   - {id: OPEN-01, kind: open, missing: evidence, home: "plan/field-trials.md", statement: "No field trial has measured the stop on real terrain.", where: "design.md §4"}
 edges:
   - {from: GOAL-01, family: needs-one, to: OBJ-01}
@@ -63,7 +63,7 @@ lint's `--what-if` prints that cascade before anyone edits the design.
 5. **Aim each threat at a leaf**: a requirement or an assumption about an agent that nothing refines further. Then name
    its defenders.
 6. **Back what can be measured**, with evidence that names its record, its places (what it measured), and, where it
-   is carried beyond them (always, when it was measured on a stand-in it names as its system), its bridge.
+   is carried beyond them (always, when it was measured on a stand-in it names in `stand_in`), its bridge.
 7. **Mark each known hole with an open**, with the plan item that will answer it, rather than leaving a node
    unsupported.
 

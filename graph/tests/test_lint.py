@@ -199,7 +199,7 @@ class TestSchemaRules:
         assert "ERROR W4 OPEN-01 serves nothing" in out
 
     def test_w6_evidence_measured_on_a_stand_in_requires_a_bridge(self):
-        nodes = [node("EVD-01", ["Z2.BETA"], system="a load test on one bench"),
+        nodes = [node("EVD-01", ["Z2.BETA"], stand_in="a load test on one bench"),
                  node("ASM-01", ["Z2.BETA", "Z2.PROD"]), node("ARG-01", ["Z2.BETA"])]
         edges = [edge("ARG-01", "requires", "ASM-01"), edge("EVD-01", "backs", "ARG-01"),
                  edge("EVD-01", "requires", "ASM-01")]
@@ -210,11 +210,11 @@ class TestSchemaRules:
         assert code == 1
         code, out = run(nodes, edges)
         assert "W6" not in out
-        # evidence that names no system measured its own places, and needs no bridge for them
-        nodes[0]["system"] = None
+        # evidence that names no stand-in measured its own places, and needs no bridge for them
+        nodes[0]["stand_in"] = None
         code, out = run([{k: v for k, v in n.items() if v is not None} for n in nodes], edges[:2])
         assert "W6" not in out
-        nodes[0]["system"] = "a load test on one bench"
+        nodes[0]["stand_in"] = "a load test on one bench"
         nodes[1]["domain"] = ["Z2.PROD"]            # the bridge no longer covers the evidence
         assert "ERROR W6 EVD-01 was measured on" in run(nodes, edges)[1]
         # a bridge need not be taken as given: one argued from its premises carries the evidence as well

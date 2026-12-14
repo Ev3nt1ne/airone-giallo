@@ -162,7 +162,7 @@ def history(graph_path, nid, upto="HEAD"):
             else:
                 for k in sorted(set(old) | set(entry)):
                     if old.get(k) != entry.get(k):
-                        changed.append(f"{k} changed" if k in ("statement", "where", "system")
+                        changed.append(f"{k} changed" if k in ("statement", "where", "stand_in")
                                        else f"{k}: {old.get(k, '(none)')} -> {entry.get(k, '(none)')}")
         old_links = prev[1] if prev else set()
         changed += [f"+ {x}" for x in sorted(links - old_links)] + [f"- {x}" for x in sorted(old_links - links)]

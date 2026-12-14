@@ -91,9 +91,9 @@ dependency, and one clock read in a logging library breaks a reproducibility cla
 Where the project keeps the specification graph, a figure bears on what the project claims, and the graph knows it
 only once it is linked. Find the nodes it bears on (`specgraph near WORD…` for the claim it tests, then `specgraph
 reach ID` from each hit); add the run as an evidence node with its `source` (what kind of measurement or record it
-is) and its record, `commit:` (quoted, the commit it ran on) and `paths:` (the code its result depends on, named
-narrowly), or `reviewed:` and `watch:` for anything else; if it was measured on a stand-in (a bench, a simulator, a
-model), name the stand-in in `system` and make it require a bridge, an assumption, a requirement or a decision that
+is: `test`, `run`, `paper`, `proof`, `data`, `record`, `document` or `other`) and its record, `commit:` (quoted,
+the commit it ran on) and `paths:` (the code its result depends on, named narrowly), or `reviewed:` and `watch:` for anything else; if it was measured on a stand-in (a bench, a simulator, a
+model), name the stand-in in `stand_in` and make it require a bridge, an assumption, a requirement or a decision that
 says the stand-in stands for the places it reports on (the lint refuses stand-in evidence without one, W6); link it
 `bounds` where it supports a node and `attacks` where it shows one false on the places it measured. *A figure from a
 stand-in says something about the real places only through a bridge that says so, which can then be dated and
@@ -114,4 +114,4 @@ measurement the graph does not hold moves no outcome, and a record without its p
 - [ ] The producer is committed, beside the figure or in a tools folder. *A figure whose producer lives in a
   transcript cannot be re-run.*
 - [ ] With the graph: the nodes it bears on looked up, and its links (`bounds` or `attacks`, with its record, and its
-  `system` and bridge when it was measured on a stand-in) proposed as a batch (§10).
+  `stand_in` and bridge when it was measured on a stand-in) proposed as a batch (§10).

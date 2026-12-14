@@ -26,7 +26,7 @@ DEFAULT_KIND = {
     "ASM": ("assumption", {"about": "world", "settleable": "falsifiable", "support": "given"}),
     "ARG": ("assumption", {"about": "world", "settleable": "falsifiable", "support": "premises"}),
     "DEC": ("decision", {}), "ATK": ("threat", {}),
-    "EVD": ("evidence", {"source": "run", "system": "the test bench"}),
+    "EVD": ("evidence", {"source": "run", "stand_in": "the test bench"}),
     "OPEN": ("open", {"missing": "argument"}),
 }
 

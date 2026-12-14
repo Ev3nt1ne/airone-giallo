@@ -118,6 +118,8 @@ class TestTheModel:
         assert {s[0] for s in by["OPEN-01"]["at"].values()} == {"none"}
         assert by["DEC-x"]["live"] is False and by["DEC-x"]["at"] == {}
         assert by["DEC-x"]["fields"]["retired_by"] == "DEC-a"
+        # the stand-in evidence was measured on is shown as written
+        assert by["EVD-01"]["fields"]["stand_in"] == "the test bench"
 
     def test_links_keep_their_family_and_read_by_their_verb(self, tmp_path):
         model, logic, _ = built(tmp_path, *nodes_edges())

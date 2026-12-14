@@ -32,7 +32,7 @@ threat.
 | | `decision` | a choice the project made | none |
 | not ours | `assumption` | something we rely on and do not control | `about`, `settleable`, `support` (below) |
 | change truth | `threat` | what an adversary or the world may do against what we want | none |
-| | `evidence` | something outside our reasoning that tells how things are | `source`, its record, `system` if measured on a stand-in (below) |
+| | `evidence` | something outside our reasoning that tells how things are | `source`, its record, `stand_in` if measured on a stand-in (below) |
 | gap marker | `open` | a known missing piece | `missing`, `home` (below) |
 
 **The kinds are fixed by the method; a project never adds its own.** *Otherwise the graphs of different projects drift
@@ -61,15 +61,16 @@ from their satisfiers; a decision is chosen, given by us.
 Evidence is any measurement or record: a test, a run, a paper, a proof, data such as official statistics, a register,
 a document.
 
-- **`source`**: what kind of measurement or record it is, in a word or a few (`test`, `run`, `paper`, `proof`,
-  `data`, `record`, or another). No tool reads it; it tells the reader how the evidence was taken.
+- **`source`**: what kind of measurement or record it is, one of `test`, `run`, `paper`, `proof`, `data`,
+  `record`, `document` or `other`. It tells the reader how the evidence was taken; the checks refuse any other word,
+  so a misspelt one is caught, and no tool reads which it is.
 - **Its record**, which lets a reader check it: for a test or a run of the project's code, `commit` and `paths`; for
   anything else (a paper, a proof, data, a record), `reviewed` and `watch`. Each part is optional; evidence with no
   record is counted on one line by the checks, as not judged.
 - **Its places** are the places it measured: the census counts the people of the country it covers, a test checks
   the code on the places it ran on. Used for those, evidence needs nothing more.
-- **`system`** (optional): the stand-in it was measured on, when that is not the places it reports on (the test bench,
-  the simulator, the paper's experiment).
+- **`stand_in`** (optional): the stand-in it was measured on, when that is not the places it reports on (the test
+  bench, the simulator, the paper's experiment).
 - **Its bridges**: a `needs-all` link to an assumption (about the world or about an agent), a requirement or a
   decision that says the result stands for other places too. A bridge carries the evidence beyond what it measured; evidence measured on a
   stand-in needs one, and the lint refuses it without. *A bench is not the field; the bridge is where that gap is
@@ -78,6 +79,10 @@ a document.
 🔻 *Changed in SpecGraph 0.4.5 (2026-12-14): until then `source` was one of `test`, `run`, `paper` or `proof`, every
 piece of evidence had to name a system, and every one had to require a given assumption about the world as its
 bridge, even when it measured exactly the places it was used for. The rules' change note says why.*
+
+🔻 *Changed again within SpecGraph 0.4.5 (2026-12-14): the field that names the stand-in was first called `system`,
+and is now `stand_in`; an old `system` is flagged by the checks and never read as `stand_in`. `source`, free text in
+the first form of 0.4.5, is a closed list again, the wider one above. The rules' change note says why.*
 
 Evidence is always true about itself: the run happened. What can be wrong is what we conclude from it, which is why it
 backs or contradicts assertions and never stands in for one ([page 5](5-links.md)).

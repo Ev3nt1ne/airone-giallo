@@ -43,7 +43,7 @@ WORST_FIRST = ("contradicted", "fails", "not argued yet", "beyond", "holds",
                "none")
 
 # the node fields the page shows as written, besides its kind, statement, where, domain and status
-FIELDS = ("about", "settleable", "support", "source", "system", "missing", "home", "reviewed", "watch", "commit",
+FIELDS = ("about", "settleable", "support", "source", "stand_in", "missing", "home", "reviewed", "watch", "commit",
           "paths", "retired_by", "fingerprint")
 
 TEMPLATE = "page.html"

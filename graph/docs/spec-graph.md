@@ -81,7 +81,7 @@ unreadable to the shared tools, and the graphs of two projects drift apart.*
 | | `decision` | a choice the project made | — |
 | footing, not ours | `assumption` | something we rely on and do not control | `about`, `settleable`, `support` (§4.3) |
 | change truth | `threat` | what an adversary or the world may do against what we want | — |
-| | `evidence` | something outside our reasoning that tells how things are | `source`, `system` if measured on a stand-in, the record (§4.3) |
+| | `evidence` | something outside our reasoning that tells how things are | `source`, `stand_in` if measured on a stand-in, the record (§4.3) |
 | gap marker | `open` | a known missing piece | `missing`, `home` (§4.3) |
 
 - **A technical means toward a target is a decision, never a requirement.** *It is wanted only for what it achieves,
@@ -133,8 +133,8 @@ would be known once it held (`not argued yet, argued`). *The outcome says whethe
 | `settleable` | assumption | `falsifiable` (some evidence could settle it) or `trust` (nothing can) | an assumption nothing can settle is held on trust forever, and the reader should see which ones are |
 | `support` | assumption | `given`; `premises` (derived from what it requires); `satisfier` (brought about by decisions: `about: agent` only) | an assumption may be taken as given, derived, or brought about; the engine reads which |
 | `reviewed`, `watch` | assumption with `support: given`; evidence not produced by the project's code (a paper, a proof, data, a record) | a date `YYYY-MM-DD`; a number of days | what is taken as given decays silently, and a date makes the decay visible |
-| `source` | evidence | free text: what kind of measurement or record it is (`test`, `run`, `paper`, `proof`, `data`, `record`, or another word) | the reader sees how it was taken; no tool reads the value, since how evidence goes stale is read from its record |
-| `system` | evidence measured on a stand-in, optional | the stand-in it was measured on (a test bench, a simulator, a model, a sample of another population), when that is not the places it reports on | a figure measured on a stand-in says something about the places only through a bridge that says so (§5.2, W6) |
+| `source` | evidence | what kind of measurement or record it is: `test`, `run`, `paper`, `proof`, `data`, `record`, `document` or `other` | the reader sees how it was taken, and a closed list reads the same in every graph and catches a misspelt value (W10), while `other` takes what fits none; no tool reads which value, since how evidence goes stale is read from its record |
+| `stand_in` | evidence measured on a stand-in, optional | the stand-in it was measured on (a test bench, a simulator, a model, a sample of another population), when that is not the places it reports on | a figure measured on a stand-in says something about the places only through a bridge that says so (§5.2, W6) |
 | `commit`, `paths` | evidence from a test or a run, optional | the commit it ran on (quoted); the paths of the code its result depends on | the engine can then tell when the code under a result changed |
 | `missing` | open | `argument` or `evidence` | a missing argument leaves its assertion unargued; missing evidence only leaves it unmeasured |
 | `home` | open, optional | the plan item that will answer it | a gap with no home is answered by nobody |
@@ -232,9 +232,9 @@ argued and attacked by evidence.* A premise of the measurement alone ("the scale
 evidence's own places, so it carries the evidence nowhere further.
 
 Evidence **measured on a stand-in** (a test bench, a simulator, a model, a sample of another population) names it in
-`system`, and requires a bridge covering its places, which says the stand-in stands for them (W6). *A measurement of a
-stand-in read as a measurement of the places would carry one system to everything it reports on.* Evidence that names
-no system measured its places themselves, and W6 asks it for nothing.
+`stand_in`, and requires a bridge covering its places, which says the stand-in stands for them (W6). *A measurement of
+a stand-in read as a measurement of the places would carry one stand-in to everything it reports on.* Evidence that
+names no stand-in measured its places themselves, and W6 asks it for nothing.
 
 Only the evidence's own bridges count. *An assumption the claim itself requires says
 nothing about where the measurement was taken, and would carry one run to every place.* An assertion backed by
@@ -485,9 +485,9 @@ gate.*
 | W2 | if X requires Y, Y's domain covers every place of the edge's domain | error | a premise must hold wherever the claim relies on it |
 | W4 | every decision satisfies or defends something | error | a choice with no purpose cannot be weighed when it is challenged |
 | W5 | an active assertion argued from its premises (an assumption with `support: premises`, or a goal argued from its sub-goals) that no live evidence backs or contradicts; asked where the profile has evidence, never of a `candidate` | warning | a claim reasoned to and never measured is where a wrong premise hides, and the count says how many there are |
-| W6 | evidence that backs or contradicts something and names a `system`, a stand-in it was measured on, requires a bridge covering its places (§5.2); evidence that names no system measured its own places and is not asked | error | a figure measured on a stand-in supports a claim about the places only through a statement that says so |
+| W6 | evidence that backs or contradicts something and names a `stand_in`, what it was measured on, requires a bridge covering its places (§5.2); evidence that names no stand-in measured its own places and is not asked | error | a figure measured on a stand-in supports a claim about the places only through a statement that says so |
 | W7 | `meta.orphan_exempt` names kinds only, and a kind leaves once its nodes are linked | error / warning | a temporary exemption that never shrinks becomes permanent |
-| W10 | every live node has a known kind; an attribute it carries has a known value (`about`, `settleable`, `support`, `satisfier` only with `about: agent`; `missing`); no node carries another kind's valued attribute: error. An attribute the engine reads and the node lacks (`support` on an assumption, `missing` on an open): error. On one count line: another attribute the kind requires and the node lacks (as after a conversion: `settleable`, `source`, an `about` that could not be guessed); a field the method does not know (§4.3, §4.5), or a free attribute (`reviewed`, `watch`, `source`, `system`, `commit`, `paths`, `home`) on a kind that does not carry it | error / count | the engine reads kind and attributes, and an unknown value is silently misread; a missing attribute is a question for a person, and a field no tool reads, often a misspelt attribute, is one too, not a broken file |
+| W10 | every live node has a known kind; an attribute it carries has a known value (`about`, `settleable`, `support`, `satisfier` only with `about: agent`; `missing`; an evidence's `source`, one of its list, §4.3); no node carries another kind's `about`, `settleable`, `support` or `missing`: error. An attribute the engine reads and the node lacks (`support` on an assumption, `missing` on an open): error. On one count line: another attribute the kind requires and the node lacks (as after a conversion: `settleable`, `source`, an `about` that could not be guessed); a field the method does not know (§4.3, §4.5; an evidence's old `system`, now `stand_in`, says so and is not read as `stand_in`), or another attribute (`reviewed`, `watch`, `source`, `stand_in`, `commit`, `paths`, `home`) on a kind that does not carry it | error / count | the engine reads kind and attributes, and an unknown value is silently misread; a missing attribute is a question for a person, and a field no tool reads, often a misspelt attribute, is one too, not a broken file |
 | W11 | every live node's `where` resolves (§13); a `where` naming no document is a warning | error / warning | a cross-reference to a section that does not exist is easy to write and cheap to catch |
 | W12 | a live decision requires nothing, unless excused in `meta.premise_ok: {ID: reason}` (an entry with no reason, or naming no node, or excusing nothing, is itself a warning) | warning | a choice with no stated premise rests on something nobody wrote |
 | W13 | a `contradicts` link counts on no place, or one piece of evidence both backs and contradicts one node | error | such a link reads as a finding while the engine computes nothing from it, or says two opposite things |
@@ -574,6 +574,7 @@ that drops what it cannot place silently loses the reasons the old file held.* E
 | `expectation` | `assumption`, `about: agent`, its support kept |
 | `assumption` | `assumption`, `about: world`, its support kept |
 | `check` | `evidence`, `source: test` |
+| `system` on evidence | mapped to nothing: kept as it was, never read as `stand_in`, listed in the report and counted by W10; where it names a stand-in, a reader writes it as `stand_in` and gives the evidence a bridge. *Version 1's `system` named whatever produced the evidence, the places themselves as often as a stand-in, and read as `stand_in` it would ask a bridge of evidence that needs none* |
 | `question` | `open`, `missing: argument` |
 | `justification`, `record` | out of the graph, listed in the report for the documents, each with the assertions it rested on, which the document that keeps it cites by ID (§16) |
 | `support` on any kind but an assumption | dropped: the kind fixes the base; a node whose old support differs from what its kind now fixes is listed, since its outcome may change; so is a goal that waited for a satisfier and requires sub-goals (version 2 argues it from them, so it may now hold), and a goal argued from premises whose links to sub-goals all carry their own domain (where none counts, version 2 asks it for a satisfier) |
@@ -689,10 +690,11 @@ migration: the nodes then say where they hold (W1).
   compares each step in version 2's terms, and §10 no longer says that `--as-of` reads the tools as they were then:
   it never did, and cannot, since the tool's code is not in the project's repository (§10).
 - 2026-12-14, SpecGraph 0.4.5: evidence is any measurement or record, a bridge is needed only to carry evidence beyond
-  what it measured, and a gate's exit leaves the graph. **`source` is free text** (§4.3): the closed list (`test`,
+  what it measured, and a gate's exit leaves the graph. **`source` is free text** (§4.3; ✏️ a closed list again,
+  wider, later in 0.4.5, below): the closed list (`test`,
   `run`, `paper`, `proof`) refused official statistics, a register or a document, and no tool read its value; how
-  evidence goes stale is read from its record. **`system` is optional** and names a stand-in (§4.3): evidence that
-  names none measured its own places. **W6** asks for a bridge only of evidence measured on a stand-in (§5.2, §12):
+  evidence goes stale is read from its record. **`system` is optional** and names a stand-in (§4.3; ✏️ renamed
+  `stand_in` later in 0.4.5, below): evidence that names none measured its own places. **W6** asks for a bridge only of evidence measured on a stand-in (§5.2, §12):
   every piece of evidence had to require a given assumption about the world, even one used for exactly what it
   measured. **A bridge may be an assumption, a requirement or a decision**, given or argued (§5.1, §5.2), and every
   assertion evidence requires is a bridge: a statement about the project's own code that carries a result is
@@ -701,10 +703,27 @@ migration: the nodes then say where they hold (W1).
   does, while saying who could make it false. A bridge that fails does what it did: the evidence does not stand
   there. **A gate's or a milestone's exit is not a node** (§4.1, §16), and `convert` lists a record that rested on
   assertions with those assertions, no longer as a candidate gate assertion (§15): gates are the timeline, and
-  nothing in the design rests on them. *What breaks:* a `source` outside the old list is no longer an error, and one
+  nothing in the design rests on them. *What breaks:* a `source` outside the old list is no longer an error (✏️ it is
+  again unless it is one of the new list, below), and one
   on another kind is a light warning; an evidence's missing `system` is no longer counted on W10's line; W6 no longer
   fires on evidence that names no system; an existing graph's `meta.families` keeps its old row for evidence's
   `requires` until it is widened to `[footing]`, so a requirement, a decision or an assumption about an agent as a
   bridge is refused there (W0) until then; evidence that required an assumption about the world argued from its
   premises now reaches that assumption's places too, so what it backs may hold on more places; a graph that holds a
   gate's exit as a goal or a requirement still lints, and the method no longer asks for one.
+
+  Later in 0.4.5, two more changes. **`system` is renamed `stand_in`** (§4.3, §5.2, §12), its meaning unchanged: the
+  stand-in the evidence was measured on, optional, and W6 asks for a bridge covering its places when it is there.
+  *The name says what the field holds, a stand-in, where `system` also read as the places themselves.* An old
+  `system` is a field the method does not know: W10 counts it with a message that names `stand_in`, and it is never
+  read as `stand_in`, so a reader decides, node by node, whether it named a stand-in. `convert` maps a version 1
+  `system` to nothing: it keeps the field as it was and says so in its report (§15). **`source` is a closed list
+  again**, wider than before: `test`, `run`, `paper`, `proof`, `data`, `record`, `document`, `other` (§4.3, §12).
+  *One list reads the same in every graph and catches a misspelt value; `data`, `record` and `document` take what
+  the old four refused, and `other` what fits none.* *What breaks:* every piece of evidence written with `system` (each
+  one, in a graph written for 0.4.4, which asked every piece to name one) is counted on W10's line and is no longer
+  asked for a bridge by W6 until its field is renamed `stand_in`; a `source` outside the list is an error (W10), as
+  in 0.4.4, so free text written for the first form of 0.4.5 (`official statistics`, `a register`) is refused until
+  it is one of the list; a `source` on a kind that does not carry it stays a light warning; `history` names a
+  changed `stand_in` as it names a changed statement, and shows a changed `system` value by value, as any other
+  field.

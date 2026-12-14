@@ -27,8 +27,8 @@ from . import evidence as evidence_records
 from .engine import Logic, build_indexes, edge_verb, grid_of, node_domains
 from .places import DomainError
 from .graph_file import GONE, fingerprint
-from .schema import ASSERTIONS, CARRIED, ENUMS, FAMILIES, KINDS, NODE_FIELDS, REQUIRED, STATUSES, family_allows, \
-    kinds_in
+from .schema import ASSERTIONS, CARRIED, CLOSED, ENUMS, FAMILIES, KINDS, NODE_FIELDS, RENAMED, REQUIRED, STATUSES, \
+    family_allows, kinds_in
 from .where import Forms, check_where
 
 WARNING_TITLES = {
@@ -133,18 +133,24 @@ def check_schema(meta, nodes, edges, byid, errors, warn):
     # W10: every live node has a kind of the profile; attributes are on the kind that carries them, with a value the
     # method allows; `support` (assumption) and `missing` (open) are read by the engine, the others only by people.
     # A field the method does not know, or a free attribute on a kind that does not carry it, is read by no tool: a
-    # light warning, so a misspelt attribute is seen, and a field nothing reads never blocks
+    # light warning, so a misspelt attribute is seen, and a field nothing reads never blocks; a renamed field (`system`,
+    # now `stand_in`) says its new name and is never read as it. An evidence's `source` is one of a closed list
     for n in live_nodes:
         nid, k = n["id"], n.get("kind")
         if k not in used:
             errors.append(f"W10 {nid} has no kind, or one not in meta.kinds: {k}")
             continue
         for attr in n:
-            if attr not in NODE_FIELDS:
+            if attr in RENAMED:
+                warn("W10", nid, f"{nid} carries `{attr}`, which is now `{RENAMED[attr]}`: it is not read as "
+                                 f"`{RENAMED[attr]}`, and no tool reads it (rename the field)")
+            elif attr not in NODE_FIELDS:
                 warn("W10", nid, f"{nid} carries `{attr}`, a field the method does not know: no tool reads it "
                                  "(a misspelt attribute?)")
             elif attr in CARRIED and k not in CARRIED[attr]:
                 warn("W10", nid, f"{nid} is {a_(k)}, which carries no `{attr}`: no tool reads it there")
+            elif attr in CLOSED and n[attr] not in CLOSED[attr]:
+                errors.append(f"W10 {nid}'s `{attr}` is {n[attr]!r}; one of {', '.join(CLOSED[attr])}")
         for attr, (carrier, values) in ENUMS.items():
             if attr in n and k != carrier:
                 errors.append(f"W10 {nid} is {a_(k)}, which carries no `{attr}`")
@@ -214,18 +220,18 @@ def check_schema(meta, nodes, edges, byid, errors, warn):
         if n.get("kind") == "decision" and not any(v in ("satisfies", "defends") for v, _ in out_v.get(n["id"], [])):
             errors.append(f"W4 {n['id']} serves nothing: a decision says what it satisfies or defends")
 
-    # W6: evidence that backs or contradicts, and names a `system` (a stand-in it was measured on, not the places it
-    # reports on), requires a bridge covering its places: an assertion that says the system stands for them. Evidence
-    # that names no system measured its own places, and needs no bridge for them
+    # W6: evidence that backs or contradicts, and names a `stand_in` (what it was measured on, not the places it
+    # reports on), requires a bridge covering its places: an assertion that says the stand-in stands for them.
+    # Evidence that names no stand-in measured its own places, and needs no bridge for them
     for n in live_nodes:
         nid = n["id"]
-        if n.get("kind") != "evidence" or not n.get("system") or \
+        if n.get("kind") != "evidence" or not n.get("stand_in") or \
                 not any(v in ("backs", "contradicts") for v, _ in out_v.get(nid, [])):
             continue
         bridges = [to for v, to in out_v.get(nid, []) if v == "requires" and byid[to].get("kind") in ASSERTIONS]
         if not any(nid not in dom or (to in dom and dom[nid] <= dom[to]) for to in bridges):
-            errors.append(f"W6 {nid} was measured on {n['system']!r} and requires no bridge covering its places: an "
-                          "assertion that this system stands for them")
+            errors.append(f"W6 {nid} was measured on {n['stand_in']!r} and requires no bridge covering its places: "
+                          "an assertion that this stand-in stands for them")
     return grid, dom, links
 
 

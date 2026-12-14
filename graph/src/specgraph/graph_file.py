@@ -33,7 +33,7 @@ StrictLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _no
 
 PLAIN_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]*$")
 YAML_WORDS = {"true", "false", "yes", "no", "on", "off", "null", "y", "n", "~"}
-QUOTED_KEYS = {"statement", "where", "why", "fingerprint", "commit", "system", "home"}
+QUOTED_KEYS = {"statement", "where", "why", "fingerprint", "commit", "stand_in", "home"}
 
 
 def scalar(value, key=None):

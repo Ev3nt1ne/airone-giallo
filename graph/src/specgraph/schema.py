@@ -30,19 +30,25 @@ ENUMS = {
     "support": ("assumption", ("given", "premises", "satisfier")),
     "missing": ("open", ("argument", "evidence")),
 }
-# the free-valued attributes, each with the kinds that carry it. An evidence's `source` says what kind of measurement
-# or record it is (a test, a run, a paper, a proof, data, a register, a document): free text, since no tool reads its
-# value (how evidence goes stale is read from its record). Its `system` names the stand-in it was measured on, when
-# that is not the places it reports on; W6 then asks for a bridge
+# the other attributes, each with the kinds that carry it. An evidence's `source` says what kind of measurement or
+# record it is, one of SOURCES (no tool reads which: how evidence goes stale is read from its record). Its `stand_in`
+# names the stand-in it was measured on, when that is not the places it reports on; W6 then asks for a bridge
 CARRIED = {
     "reviewed": ("assumption", "evidence"),
     "watch": ("assumption", "evidence"),
     "source": ("evidence",),
-    "system": ("evidence",),
+    "stand_in": ("evidence",),
     "commit": ("evidence",),
     "paths": ("evidence",),
     "home": ("open",),
 }
+SOURCES = ("test", "run", "paper", "proof", "data", "record", "document", "other")
+# the carried attributes whose value is one of a closed list; a value outside it, on the kind that carries the
+# attribute, is an error (W10), as for ENUMS
+CLOSED = {"source": SOURCES}
+# fields the method renamed, each with its new name: the old one is a field the method does not know (W10), and is
+# never read as the new one
+RENAMED = {"system": "stand_in"}
 # the fields any node may carry, whatever its kind
 COMMON_FIELDS = ("id", "kind", "statement", "fingerprint", "where", "domain", "status", "retired_by")
 # every field the method knows on a node; another on a live node is an error (W10), since no tool reads it

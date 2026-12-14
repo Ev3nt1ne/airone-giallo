@@ -1,9 +1,9 @@
 """Evidence is any measurement or record, and a bridge is needed only to carry it beyond what it measured (0.4.5).
 
-Evidence names its kind in a free `source` (a test, a run, a paper, a proof, official statistics, a register, a
-document). Evidence that names no `system` measured its own places and needs no bridge there; evidence that names one
-was measured on a stand-in and requires a bridge (W6). A bridge is any assertion the evidence requires that the
-profile's row allows (an assumption, about the world or about an agent, a requirement, a decision): the evidence
+Evidence names its kind in `source`, one of a closed list (`test`, `run`, `paper`, `proof`, `data`, `record`,
+`document`, `other`). Evidence that names no `stand_in` measured its own places and needs no bridge there; evidence
+that names one was measured on a stand-in and requires a bridge (W6). A bridge is any assertion the evidence requires
+that the profile's row allows (an assumption, about the world or about an agent, a requirement, a decision): the evidence
 stands only where it holds, and reaches its places. A record that rested on assertions leaves the graph for the
 documents, never as a candidate gate assertion.
 """
@@ -26,7 +26,7 @@ def logic(nodes, edges, **meta_over):
 
 def statistics(nid="EVD-01", domain=None):
     """Evidence of the statistics kind: a figure an office published, reviewed and watched, measured on no stand-in."""
-    return node(nid, domain, source="official statistics", system=None, reviewed="2024-03-01", watch=365)
+    return node(nid, domain, source="data", stand_in=None, reviewed="2024-03-01", watch=365)
 
 
 class TestAnyMeasurement:
@@ -38,7 +38,7 @@ class TestAnyMeasurement:
                 edge("EVD-01", "backs", "ASM-01")]
 
     def test_statistics_used_for_what_they_measured_need_no_bridge(self):
-        # no axes: one place, which the statistics measured; no system, no bridge, and the lint is clean
+        # no axes: one place, which the statistics measured; no stand-in, no bridge, and the lint is clean
         code, out = run(self.nodes(statistics()), self.edges(), *TODAY, axes=[])
         assert code == 0, out
         assert "W6" not in out and "W10" not in out, out
@@ -59,11 +59,18 @@ class TestAnyMeasurement:
         assert lg.why_not("ASM-01", "Z2.PROD") == [
             "beyond its evidence here: EVD-01 does not reach this place, nor does a bridge it requires"]
 
-    def test_source_is_free_and_system_is_optional(self):
-        for source in ("a register of births", "data", "test"):
-            ev = node("EVD-01", source=source, system=None, reviewed="2024-03-01", watch=365)
+    def test_source_is_one_of_a_closed_list_and_stand_in_is_optional(self):
+        for source in ("test", "run", "paper", "proof", "data", "record", "document", "other"):
+            ev = node("EVD-01", source=source, stand_in=None, reviewed="2024-03-01", watch=365)
             code, out = run(self.nodes(ev), self.edges(), *TODAY, axes=[])
-            assert "W10" not in out, (source, out)
+            assert code == 0 and "W10" not in out, (source, out)
+        # any other value is flagged as an unknown attribute value is: an error naming the list
+        for source in ("a register of births", "statistics", "Test"):
+            ev = node("EVD-01", source=source, stand_in=None, reviewed="2024-03-01", watch=365)
+            code, out = run(self.nodes(ev), self.edges(), *TODAY, axes=[])
+            assert code == 1, (source, out)
+            assert f"ERROR W10 EVD-01's `source` is {source!r}; one of test, run, paper, proof, data, record, " \
+                   "document, other" in out, out
         # a `source` on a kind that carries none is read by no tool: a light warning, never an error
         nodes = self.nodes(statistics())
         nodes[1]["source"] = "a meeting"

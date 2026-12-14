@@ -110,11 +110,26 @@ class TestW10UnknownFields:
         assert code == 0 and "W10" not in out, out
 
     def test_a_free_attribute_on_a_kind_that_does_not_carry_it(self):
-        nodes = [node("REQ-01", ["all"], home="the next item"), node("DEC-a", ["all"], system="the bench")]
+        nodes = [node("REQ-01", ["all"], home="the next item"), node("DEC-a", ["all"], stand_in="the bench")]
         code, out = run(nodes, [edge("DEC-a", "satisfies", "REQ-01")])
         assert "W10 REQ-01 is a requirement, which carries no `home`: no tool reads it there" in out
-        assert "W10 DEC-a is a decision, which carries no `system`: no tool reads it there" in out
+        assert "W10 DEC-a is a decision, which carries no `stand_in`: no tool reads it there" in out
         assert "ERROR W10" not in out
+
+    def test_an_old_system_field_is_flagged_as_renamed_and_never_read_as_stand_in(self):
+        # evidence written before the rename: `system` is a field the method no longer knows, a light warning that
+        # names its new name; it is not read as `stand_in`, so W6 asks the evidence for no bridge
+        ev = node("EVD-01", ["all"], stand_in=None, system="a bench in the lab")
+        nodes = [node("ARG-01", ["all"]), node("ASM-01", ["all"]), ev]
+        edges = [edge("ARG-01", "requires", "ASM-01"), edge("EVD-01", "backs", "ARG-01")]
+        code, out = run(nodes, edges, "--today", "2024-06-01")
+        assert code == 0 and "WARN  W10 1 node(s)" in out, out
+        assert "W10 EVD-01 carries `system`, which is now `stand_in`: it is not read as `stand_in`" in out
+        assert "W6" not in out and "ERROR" not in out, out
+        # written as `stand_in`, the same value asks for a bridge
+        ev.pop("system")
+        ev["stand_in"] = "a bench in the lab"
+        assert "ERROR W6 EVD-01 was measured on 'a bench in the lab'" in run(nodes, edges, "--today", "2024-06-01")[1]
 
 
 class TestW13:

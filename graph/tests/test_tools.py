@@ -114,6 +114,18 @@ class TestHistory:
         assert "+ DEC-daylight needs-one REQ-01" in steps[1] and "holds 1 (of 1 places)" in steps[1]
         assert "- DEC-daylight needs-one REQ-01" in steps[2] and "not argued yet 1" in steps[2]
 
+    def test_a_changed_stand_in_is_named_as_a_change_like_a_statement(self, tmp_path):
+        bench = GRAPH_V2.replace("kinds: [requirement, decision, assumption, threat]",
+                                 "kinds: [requirement, decision, assumption, threat, evidence]").replace(
+            "prefixes: [DEC, REQ, ASM, ATK]", "prefixes: [DEC, REQ, ASM, ATK, EVD]").replace(
+            "{from: [footing], to: [threat]}]}", "{from: [footing], to: [threat]}], bounds: [{from: [evidence], "
+                                                 "to: [assertion]}]}").replace(
+            "edges:\n", '  - {id: EVD-01, kind: evidence, source: run, stand_in: "a bench", statement: "It stopped.", '
+                        'where: "spec.md §1"}\nedges:\n  - {from: EVD-01, family: bounds, to: REQ-01}\n')
+        repo(tmp_path, [bench, bench.replace('stand_in: "a bench"', 'stand_in: "a simulator"')])
+        code, out = call(["history", "EVD-01", "--graph", str(tmp_path / "graph.yml")])
+        assert code == 0 and "stand_in changed" in out, out
+
     def test_as_of_a_commit_or_a_date(self, tmp_path):
         repo(tmp_path, self.versions())
         g = str(tmp_path / "graph.yml")

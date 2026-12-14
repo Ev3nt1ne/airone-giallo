@@ -64,7 +64,7 @@
   <g transform="translate(820.0 140) scale(1.5)"><path d="M7 3 H17 L22 12 L17 21 H7 L2 12 Z" fill="#c8243f" fill-opacity=".16" stroke="#c8243f" stroke-width="1.8" stroke-linejoin="round"/></g>
   <text x="838.0" y="198" class="nt" text-anchor="middle">evidence</text>
   <text x="838.0" y="218" class="na" text-anchor="middle">source:</text>
-  <text x="838.0" y="233" class="na" text-anchor="middle">system:</text>
+  <text x="838.0" y="233" class="na" text-anchor="middle">stand_in:</text>
   <text x="838.0" y="248" class="na" text-anchor="middle">record:</text>
   <rect x="916" y="128" width="112" height="140" rx="9" fill="#fff" stroke="#5f6670" stroke-width="1.7"/>
   <g transform="translate(954.0 140) scale(1.5)"><circle cx="12" cy="12" r="9.5" fill="#fff" stroke="#5f6670" stroke-width="1.8" stroke-dasharray="3 2.4"/><text x="12" y="16.6" text-anchor="middle" font-size="13" font-weight="700" fill="#5f6670">?</text></g>

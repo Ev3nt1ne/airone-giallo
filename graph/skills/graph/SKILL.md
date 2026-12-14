@@ -122,10 +122,11 @@ conclude from it, so the conclusion is the node.*
 After recording a figure (the project's verify method says how a figure is established), put it in the graph:
 
 1. Find the nodes it bears on: `specgraph near` with the claim's words, then `specgraph reach ID` from each hit.
-2. Add the evidence node: `source` (what kind of measurement or record it is) and its record, `commit:` (quoted,
+2. Add the evidence node: `source` (what kind of measurement or record it is: `test`, `run`, `paper`, `proof`,
+   `data`, `record`, `document` or `other`; the lint refuses any other word) and its record, `commit:` (quoted,
    the commit the run ran on) and `paths:` (the code its result depends on, named narrowly) for a run of the
    project's code, or `reviewed:` and `watch:` for anything else. Its `domain` is the places it measured. If it
-   was measured on a stand-in (a bench, a simulator, a model), name the stand-in in `system` and require a bridge:
+   was measured on a stand-in (a bench, a simulator, a model), name the stand-in in `stand_in` and require a bridge:
    an assumption, a requirement or a decision that says the stand-in stands for those places. Any evidence carried
    beyond what it measured needs such a bridge. *Evidence used for what it measured needs nothing more; carried
    further, it needs a statement that can be watched and attacked.*

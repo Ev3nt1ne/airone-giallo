@@ -6,7 +6,7 @@ import pytest
 import yaml
 
 from specgraph.convert import ConvertError, convert
-from specgraph.graph_file import fingerprint, read_graph_file
+from specgraph.graph_file import fingerprint, flow, read_graph_file
 from helpers import FIXTURES, call
 
 V1_FULL = yaml.safe_load((FIXTURES / "v1_profile_full.yml").read_text())["meta"]
@@ -47,11 +47,25 @@ class TestKinds:
                        "DEC-a": {"kind": "decision"},
                        "EVD-01": {"kind": "evidence"}}
         assert "ASM-02: an assumption argued from a satisfier is about an agent" in lines(report, "kinds")
-        # never guessed: settleable, an evidence's source; a system is optional, and never asked
+        # never guessed: settleable, an evidence's source; a stand-in is optional, and never asked
         said = lines(report, "attributes to state")
         assert "`settleable` on 3 assumption(s): EXP-01, ASM-01, ASM-02" in said
         assert "`source` on 1 evidence(s): EVD-01" in said
-        assert "`system`" not in said
+        assert "`system`" not in said and "`stand_in`" not in said
+
+    def test_a_version_1_system_is_mapped_to_nothing_and_said(self):
+        # version 1's `system` named whatever produced the evidence, a stand-in or the places themselves: it is not
+        # read as `stand_in`, kept as it was, and the report says so
+        nodes = [n1("REQ-01", "requirement", "satisfier"), n1("EVD-01", "evidence", system="a bench"),
+                 n1("EVD-02", "evidence", system="the fleet")]
+        data, report = convert({"meta": V1_FULL, "nodes": nodes, "edges": []})
+        got = {n["id"]: n for n in data["nodes"]}
+        assert got["EVD-01"]["system"] == "a bench" and "stand_in" not in got["EVD-01"]
+        assert "stand_in" not in got["EVD-02"]
+        assert "`system` on 2 node(s): now `stand_in`, and not read as it: kept as it was, read by no tool (W10); " \
+               "where it names a stand-in the evidence was measured on, write it as `stand_in` and give the " \
+               "evidence a bridge (W6): EVD-01, EVD-02" in lines(report, "could not map")
+        assert "a field version 2 does not know" not in lines(report, "could not map")
 
     def test_justifications_and_records_leave_the_graph_with_what_they_rested_on(self):
         nodes = [n1("REQ-01", "requirement", "satisfier"), n1("JUS-01", "justification"), n1("REC-01", "record"),
@@ -209,6 +223,11 @@ class TestStatusesAndMeta:
 
 
 class TestTheFile:
+    def test_a_stand_in_is_written_quoted_as_prose_is(self):
+        # a one-word stand-in too, which a plain field would write unquoted
+        assert flow({"id": "EVD-01", "kind": "evidence", "stand_in": "simulator"}) == \
+            '{id: EVD-01, kind: evidence, stand_in: "simulator"}'
+
     def test_the_written_file_is_one_line_per_entry_and_loses_nothing(self):
         nodes = [n1("REQ-01", "requirement", "satisfier", domain=["Z1.*"], fingerprint="0badf00d"),
                  n1("DEC-a", "decision", "chosen", statement='A "quoted" word: and a colon', reviewed=None),

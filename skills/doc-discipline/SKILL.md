@@ -152,9 +152,9 @@ before the work toward it starts.
 - **The ruling is recorded as a decision** (§2, §7): in the specification with its reason, the plan's status changed
   in the same commit, the milestone's name in the subject. *The work is done at its last task; the milestone is
   passed at its ruling.*
-- **With the graph, the exit is an assertion**: a goal or requirement that the exit criteria hold, which requires each
-  condition and awaits an `open` for each condition not met yet. The recommendation cites its outcome (`specgraph why
-  ID`). *Then the milestone has an outcome, and a change below it reaches it through the cascade.*
+- **With the graph, the exit criteria stay in the plan and cite by ID the claims they point to.** The recommendation
+  cites each claim's outcome (`specgraph why ID`). *A gate is a point on the timeline, not a dependency of the
+  design; the claims it reads are in the graph, and a change below them reaches them through the cascade.*
 - **When a phase or a sub-phase closes, offer the graph review, and ask; never run it unasked, and never at every
   session.** It runs `specgraph lint --list W12` and `specgraph reach ID` on the phase's nodes (those its items, its
   milestone and its exit criteria name), and lists each choice that names no premise and each leg not linked, with the

@@ -3,9 +3,9 @@
 Evidence names its kind in a free `source` (a test, a run, a paper, a proof, official statistics, a register, a
 document). Evidence that names no `system` measured its own places and needs no bridge there; evidence that names one
 was measured on a stand-in and requires a bridge (W6). A bridge is any assertion the evidence requires that the
-profile's row allows (an assumption about the world, a requirement, a decision): the evidence stands only where it
-holds, and reaches its places. A record that rested on assertions leaves the graph for the documents, never as a
-candidate gate assertion.
+profile's row allows (an assumption, about the world or about an agent, a requirement, a decision): the evidence
+stands only where it holds, and reaches its places. A record that rested on assertions leaves the graph for the
+documents, never as a candidate gate assertion.
 """
 import pytest
 import yaml
@@ -83,6 +83,7 @@ class TestBridges:
 
     BRIDGES = {
         "a given assumption about the world": (lambda d: node("ASM-09", d), []),
+        "a given assumption about an agent": (lambda d: node("EXP-09", d, support="given"), []),
         "a requirement": (lambda d: node("REQ-09", d), [edge("DEC-b", "satisfies", "REQ-09")]),
         "a decision": (lambda d: node("DEC-c", d), [edge("DEC-c", "satisfies", "REQ-02")]),
     }
@@ -105,12 +106,13 @@ class TestBridges:
         code, out = run(*self.bridged(kind), *TODAY)
         assert "W6" not in out and "W0" not in out, out
 
-    def test_an_assumption_about_an_agent_is_no_bridge_the_row_allows(self):
-        nodes, edges = self.bridged("a requirement")
-        nodes[3] = node("EXP-01", ["Z2.BETA", "Z3.*"], support="given")
-        edges[2] = edge("EVD-01", "requires", "EXP-01")
+    def test_an_assumption_about_an_agent_is_a_bridge_the_row_allows(self):
+        # "the test users behave as the real users do": someone can make it false, and it still carries the result
+        nodes, edges = self.bridged("a given assumption about an agent")
+        assert nodes[3]["about"] == "agent"
         code, out = run(nodes, edges, *TODAY)
-        assert "ERROR W0 needs-all (requires) may not join an evidence to an assumption: EVD-01 -> EXP-01" in out
+        assert code == 0, out
+        assert "W0" not in out and "W6" not in out, out
 
     @pytest.mark.parametrize("kind", sorted(BRIDGES))
     def test_each_bridge_carries_the_evidence_to_its_places(self, kind):

@@ -178,7 +178,7 @@ join are data, `meta.families`, which the profiles carry (W0).
 | Family | From | To | Verb | Read from the target | Effect on the target |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `needs-all` | an assertion | footing; or a goal, from its parent goal (sub-goals) | `requires` | it is a premise of the source | the source holds only where every premise holds |
-| `needs-all` | evidence | an assumption about the world, a requirement, or a decision | `requires` | it bridges the evidence (§5.2) | the evidence stands only where it holds, and reaches its places |
+| `needs-all` | evidence | footing: an assumption (about the world or an agent), a requirement, or a decision | `requires` | it bridges the evidence (§5.2) | the evidence stands only where it holds, and reaches its places |
 | `needs-all` | an assertion | an open | `awaits` | it is a gap in the source | `missing: argument`: the source is at best not argued yet; `missing: evidence`: no effect on the outcome, the source is not measured |
 | `needs-all` | evidence | an open | `awaits` | it is a gap in the evidence | `missing: argument`: the evidence does not stand, so what it contradicts is at best not argued yet and what it backs is not measured by it; `missing: evidence`: no effect |
 | `needs-one` | a goal → an objective; a requirement, an assumption about an agent, or a sub-goal → a goal; a decision → a requirement; a decision → an assumption about an agent | | `satisfies` | it is satisfied by the source | the target's base holds where one satisfier holds |
@@ -222,13 +222,14 @@ nothing between it and the claim it bears on.*
 
 Evidence is carried beyond the places it measured only by a **bridge**: an assertion it `requires` that says the
 result stands for other places too. A bridge may be an assumption about the world ("the bench's camera model
-degrades images as dust does"), a requirement or a decision ("our module is the only path to the store", which the
-graph checks through its satisfier and its own evidence). The evidence then reaches the bridge's places as well,
-within the link's own domain where the link has one. Every assertion evidence requires is a bridge, and the evidence
-stands only where its bridges hold, its own places included, so a bridge that fails takes the result with it (§5.3).
-*A figure measured on one place says something about another only through a statement that says so, which can then
-be dated, watched, argued and attacked by evidence.* A premise of the measurement alone ("the scale was calibrated")
-is written on the evidence's own places, so it carries the evidence nowhere further.
+degrades images as dust does") or about an agent ("the test users behave as the real users do", which the users can
+make false), a requirement or a decision ("our module is the only path to the store", which the graph checks through
+its satisfier and its own evidence). The evidence then reaches the bridge's places as well, within the link's own
+domain where the link has one. Every assertion evidence requires is a bridge, and the evidence stands only where its
+bridges hold, its own places included, so a bridge that fails takes the result with it (§5.3). *A figure measured on
+one place says something about another only through a statement that says so, which can then be dated, watched,
+argued and attacked by evidence.* A premise of the measurement alone ("the scale was calibrated") is written on the
+evidence's own places, so it carries the evidence nowhere further.
 
 Evidence **measured on a stand-in** (a test bench, a simulator, a model, a sample of another population) names it in
 `system`, and requires a bridge covering its places, which says the stand-in stands for them (W6). *A measurement of a
@@ -332,7 +333,7 @@ longer be relied on, but withdrawing it is not a proof of the opposite.*
 | goal | one of: requirements, assumptions about agents, sub-goals; or, with none of those, all of its required sub-goals; all of: its premises (sub-goals included); its backing (validation: the right thing was built) | an objective, or a parent goal | nothing (§8) | satisfiers, premises, backing |
 | requirement | one of: decisions; all of: its premises; its backing (verification: it was built right) | a goal, a requirement that requires it, or evidence it bridges | threats, evidence | defenders, satisfiers, premises, backing, staleness |
 | decision | chosen; all of: its premises, one at least (W12); its backing | what it satisfies or defends (W4) | evidence | premises, backing, staleness |
-| assumption about an agent | given (dated and watched, L-9), or one of: decisions (incentives); all of: its premises; its backing | what it is a premise, satisfier or defender of (L-8) | threats, evidence | defenders, satisfiers, backing, staleness, its watch |
+| assumption about an agent | given (dated and watched, L-9), or one of: decisions (incentives); all of: its premises; its backing | what it is a premise, satisfier, bridge or defender of (L-8) | threats, evidence | defenders, satisfiers, backing, staleness, its watch |
 | assumption about the world | given (dated and watched, L-9), or all of: its premises (derived); its backing | what it is a premise, a bridge or a defender of (L-8) | evidence | premises, backing, staleness, its watch |
 | threat | no truth of its own; its defence stands on one of its defenders | it obstructs at least one requirement or assumption about an agent; each target needs all its threats defended | its defenders (`defends`) | its defenders |
 | evidence | its bridges, where it has any (one at least where it was measured on a stand-in, W6); its record (W14) | it backs or contradicts at least one assertion, never the objective | nothing | changes to its paths, its watch |
@@ -693,15 +694,17 @@ migration: the nodes then say where they hold (W1).
   evidence goes stale is read from its record. **`system` is optional** and names a stand-in (§4.3): evidence that
   names none measured its own places. **W6** asks for a bridge only of evidence measured on a stand-in (§5.2, §12):
   every piece of evidence had to require a given assumption about the world, even one used for exactly what it
-  measured. **A bridge may be an assumption about the world, a requirement or a decision**, given or argued (§5.1,
-  §5.2), and every assertion evidence requires is a bridge: a statement about the project's own code that carries a
-  result is something the project brings about, which the graph already checks, never something taken from the
-  world. A bridge that fails does what it did: the evidence does not stand there. **A gate's or a milestone's exit is
-  not a node** (§4.1, §16), and `convert` lists a record that rested on assertions with those assertions, no longer
-  as a candidate gate assertion (§15): gates are the timeline, and nothing in the design rests on them. *What breaks:*
-  a `source` outside the old list is no longer an error, and one on another kind is a light warning; an evidence's
-  missing `system` is no longer counted on W10's line; W6 no longer fires on evidence that names no system; an
-  existing graph's `meta.families` keeps its old row for evidence's `requires` until it is widened, so a requirement or
-  a decision as a bridge is refused there (W0) until then; evidence that required an assumption about the world argued
-  from its premises now reaches that assumption's places too, so what it backs may hold on more places; a graph that
-  holds a gate's exit as a goal or a requirement still lints, and the method no longer asks for one.
+  measured. **A bridge may be an assumption, a requirement or a decision**, given or argued (§5.1, §5.2), and every
+  assertion evidence requires is a bridge: a statement about the project's own code that carries a result is
+  something the project brings about, which the graph already checks, never something taken from the world; and an
+  assumption about an agent ("the test users behave as the real users do") carries a result as one about the world
+  does, while saying who could make it false. A bridge that fails does what it did: the evidence does not stand
+  there. **A gate's or a milestone's exit is not a node** (§4.1, §16), and `convert` lists a record that rested on
+  assertions with those assertions, no longer as a candidate gate assertion (§15): gates are the timeline, and
+  nothing in the design rests on them. *What breaks:* a `source` outside the old list is no longer an error, and one
+  on another kind is a light warning; an evidence's missing `system` is no longer counted on W10's line; W6 no longer
+  fires on evidence that names no system; an existing graph's `meta.families` keeps its old row for evidence's
+  `requires` until it is widened to `[footing]`, so a requirement, a decision or an assumption about an agent as a
+  bridge is refused there (W0) until then; evidence that required an assumption about the world argued from its
+  premises now reaches that assumption's places too, so what it backs may hold on more places; a graph that holds a
+  gate's exit as a goal or a requirement still lints, and the method no longer asks for one.

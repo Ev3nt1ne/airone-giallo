@@ -70,8 +70,8 @@ a document.
   the code on the places it ran on. Used for those, evidence needs nothing more.
 - **`system`** (optional): the stand-in it was measured on, when that is not the places it reports on (the test bench,
   the simulator, the paper's experiment).
-- **Its bridges**: a `needs-all` link to an assumption about the world, a requirement or a decision that says the
-  result stands for other places too. A bridge carries the evidence beyond what it measured; evidence measured on a
+- **Its bridges**: a `needs-all` link to an assumption (about the world or about an agent), a requirement or a
+  decision that says the result stands for other places too. A bridge carries the evidence beyond what it measured; evidence measured on a
   stand-in needs one, and the lint refuses it without. *A bench is not the field; the bridge is where that gap is
   written down and can be reviewed.*
 

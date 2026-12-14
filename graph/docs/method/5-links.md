@@ -23,7 +23,7 @@ on the reason it holds. *A reason kept as a comment cannot be read back by any t
 | Family | Verb | From | To | Read from the source | Read from the target | Effect on the target |
 |---|---|---|---|---|---|---|
 | needs all | `requires` | an assertion | a footing node; or a sub-goal, from its parent goal | X requires P | P is a premise of X | X holds only where every P holds |
-| needs all | `requires` | evidence | an assumption about the world, a requirement, or a decision | E requires B | B bridges E | E stands only where B holds, and reaches B's places as well as its own |
+| needs all | `requires` | evidence | an assumption (about the world or an agent), a requirement, or a decision | E requires B | B bridges E | E stands only where B holds, and reaches B's places as well as its own |
 | needs all | `awaits` | an assertion, or evidence | an open | X awaits O | O is a gap in X | missing an argument: X is at best not argued yet (evidence does not stand); missing evidence: X keeps its outcome and is not measured |
 | needs one | `satisfies` | see below | | S satisfies X | X is satisfied by S | X's base holds where one S holds |
 | bounds | `backs` | evidence | an assertion, not the objective | E backs X | X is backed by E | X holds only where E reaches, and is measured there; beyond, not argued yet; stale E keeps its bound and reaches no place |

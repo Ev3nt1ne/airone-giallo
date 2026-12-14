@@ -66,8 +66,9 @@ contradiction is raised, not edited away.
    were it to flip. *A node nothing could rest on is bookkeeping, and bookkeeping goes stale.*
 3. **The kind, then its attributes.** A requirement is what the system we build brings about; a decision is a choice;
    an assumption is what we rely on and do not control, `about: agent` if someone can act to make it false, `about:
-   world` if no one can, with `settleable` and `support`; a threat is what may go against what we want; evidence is a
-   run, a test, a paper or a proof that happened; an `open` is a known missing piece. A technical means toward a
+   world` if no one can, with `settleable` and `support`; a threat is what may go against what we want; evidence is
+   any measurement or record that exists (a test or a run, a paper, a proof, published data, a register, a document);
+   an `open` is a known missing piece. A technical means toward a
    target is a decision, never a requirement. *The kind fixes how the engine reads the node; a wrong kind is a wrong
    argument, not a wrong label.*
 4. **The next free ID under the prefix**, never a reused or renumbered one: `grep -o 'REQ-[0-9]*' graph.yml | sort
@@ -121,9 +122,13 @@ conclude from it, so the conclusion is the node.*
 After recording a figure (the project's verify method says how a figure is established), put it in the graph:
 
 1. Find the nodes it bears on: `specgraph near` with the claim's words, then `specgraph reach ID` from each hit.
-2. Add the evidence node: `source`, `system`, and its record, `commit:` (quoted, the commit the run ran on) and
-   `paths:` (the code its result depends on, named narrowly), or `reviewed:` and `watch:` for a paper or a proof. It
-   requires its bridge, a given assumption about the world that this system stands for the places it reports on.
+2. Add the evidence node: `source` (what kind of measurement or record it is) and its record, `commit:` (quoted,
+   the commit the run ran on) and `paths:` (the code its result depends on, named narrowly) for a run of the
+   project's code, or `reviewed:` and `watch:` for anything else. Its `domain` is the places it measured. If it
+   was measured on a stand-in (a bench, a simulator, a model), name the stand-in in `system` and require a bridge:
+   an assumption, a requirement or a decision that says the stand-in stands for those places. Any evidence carried
+   beyond what it measured needs such a bridge. *Evidence used for what it measured needs nothing more; carried
+   further, it needs a statement that can be watched and attacked.*
 3. Link it with `bounds` where it supports a node, or `attacks` where it shows the node false on the places it
    measured.
 4. Each link is a graph change: a batch, previewed (§6).
@@ -175,8 +180,8 @@ After recording a figure (the project's verify method says how a figure is estab
   question, a leaning or an example is not a decision. *A graph that records more than was decided gives false
   authority to what was only said.*
 - A choice that nothing technical rests on (a name, a licence, how the work is organized) stays in the documents.
-  A milestone's exit is an assertion that requires its conditions, each not met yet an `open` it awaits. *Then the
-  milestone has an outcome the cascade reaches.*
+  A gate's or a milestone's exit criteria stay in the plan, which cites by ID the claims they point to; the graph
+  holds those claims, never the gate. *A gate is a point on the timeline, and nothing in the design rests on it.*
 - **Prose names the node; it does not restate its outcome.** Write the ID and point at `specgraph why ID`, never
   "REQ-04 now holds on PROD". *A copied outcome goes stale at the next change, and nothing warns.* A dated record may
   say what held on its date.

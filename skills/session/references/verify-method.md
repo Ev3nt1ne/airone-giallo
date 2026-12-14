@@ -90,15 +90,16 @@ dependency, and one clock read in a logging library breaks a reproducibility cla
 
 Where the project keeps the specification graph, a figure bears on what the project claims, and the graph knows it
 only once it is linked. Find the nodes it bears on (`specgraph near WORD…` for the claim it tests, then `specgraph
-reach ID` from each hit); add the run as an evidence node with its `system` (what produced it) and its record,
-`commit:` (quoted, the commit it ran on) and `paths:` (the code its result depends on, named narrowly), or `reviewed:`
-and `watch:` for a paper or a proof; make it require its bridge, an assumption about the world, taken as given, that
-this system stands for the places it reports on (the lint refuses evidence without both, W6); link it `bounds` where
-it supports a node and `attacks` where it shows one false on the places it measured. *A figure from one system says
-something about another only through an assumption that says so, which can then be dated and challenged.* A number
-worth relying on becomes a claim that says what the number means and where, which the evidence backs; the evidence
-is never a premise. Each link is a graph change, through a batch (the `graph` skill, §5). *A measurement the graph
-does not hold moves no outcome, and a record without its paths can never be found stale.*
+reach ID` from each hit); add the run as an evidence node with its `source` (what kind of measurement or record it
+is) and its record, `commit:` (quoted, the commit it ran on) and `paths:` (the code its result depends on, named
+narrowly), or `reviewed:` and `watch:` for anything else; if it was measured on a stand-in (a bench, a simulator, a
+model), name the stand-in in `system` and make it require a bridge, an assumption, a requirement or a decision that
+says the stand-in stands for the places it reports on (the lint refuses stand-in evidence without one, W6); link it
+`bounds` where it supports a node and `attacks` where it shows one false on the places it measured. *A figure from a
+stand-in says something about the real places only through a bridge that says so, which can then be dated and
+challenged.* A number worth relying on becomes a claim that says what the number means and where, which the evidence
+backs; the evidence is never a premise. Each link is a graph change, through a batch (the `graph` skill, §5). *A
+measurement the graph does not hold moves no outcome, and a record without its paths can never be found stale.*
 
 ## 11. Before recording a number
 
@@ -112,5 +113,5 @@ does not hold moves no outcome, and a record without its paths can never be foun
 - [ ] Every signifier resolved: hashes, refs, paths, cited passages, counts.
 - [ ] The producer is committed, beside the figure or in a tools folder. *A figure whose producer lives in a
   transcript cannot be re-run.*
-- [ ] With the graph: the nodes it bears on looked up, and its links (`bounds` or `attacks`, with its `system`, its
-  bridge and its record) proposed as a batch (§10).
+- [ ] With the graph: the nodes it bears on looked up, and its links (`bounds` or `attacks`, with its record, and its
+  `system` and bridge when it was measured on a stand-in) proposed as a batch (§10).

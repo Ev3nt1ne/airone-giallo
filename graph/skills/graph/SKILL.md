@@ -20,7 +20,7 @@ contradiction is raised, not edited away.
 - `specgraph` is a Python package. Installed with
   `uv tool install 'git+https://github.com/Ev3nt1ne/airone-giallo.git#subdirectory=graph'` (`pipx install` takes the
   same argument), or run without installing, at the commit this skill was written for, with
-  `uvx --from 'git+https://github.com/Ev3nt1ne/airone-giallo.git@ffba757da09d7e2ea644074311b96d3c397148bd#subdirectory=graph' specgraph …`.
+  `uvx --from 'git+https://github.com/Ev3nt1ne/airone-giallo.git@9b0d5620b4a4c40f20b3cdf00ca2ac30c38dc6db#subdirectory=graph' specgraph …`.
   If neither works, ask the owner to install it; do not reimplement a check. *The tools follow `docs/spec-graph.md`; a
   check written in the session follows memory.*
 - Every command takes `--graph PATH`; the default is `graph.yml` in the current folder. Each has `--help`.
@@ -48,7 +48,8 @@ contradiction is raised, not edited away.
 - `specgraph lint` prints the errors, one count line per warning, the evidence line (stale, not checkable, recording
   nothing), and the engine's line (how many assertions fail somewhere, how many are not argued yet, how many threats
   are undefended or defended only on credit); `lint --list CODE` names the nodes behind a count, and `why ID` says
-  why. Stale evidence is read as absent until it is renewed or retired. **Zero errors is the bar;
+  why. Stale evidence keeps its bound and reaches no place: what it alone backs is not argued yet, and what it
+  contradicts is held back, never failed, until it is renewed or retired. **Zero errors is the bar;
   warnings are read, not zeroed.** *An error is a contradiction in the file; a warning is a judgement the lint cannot
   make.*
 - "Not argued yet" and "fails" are different work: the first is a hole someone has to fill (a satisfier, a defender,

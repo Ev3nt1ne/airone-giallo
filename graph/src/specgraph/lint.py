@@ -546,7 +546,8 @@ def evidence_line(res):
     if not any(logic.kind(n) == "evidence" for n in logic.live):
         return None
     ev = res.evidence
-    return (f"  evidence: {len(ev['stale'])} stale (read as absent), {len(ev['unchecked'])} not checkable here, "
+    return (f"  evidence: {len(ev['stale'])} stale (keeps its bound, reaches no place), "
+            f"{len(ev['unchecked'])} not checkable here, "
             f"{len(ev['unrecorded'])} with no record (--list stale, --list unchecked, --list unrecorded)")
 
 

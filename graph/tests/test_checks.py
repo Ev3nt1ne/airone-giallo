@@ -71,7 +71,7 @@ class TestW14AndTheEvidenceLine:
         code, out = run(nodes, edges, "--today", "2024-06-01")
         assert code == 0
         assert "W14 EVD-01 records a review and needs `reviewed: YYYY-MM-DD`" in out
-        assert "evidence: 1 stale (read as absent), 0 not checkable here, 1 with no record" in out
+        assert "evidence: 1 stale (keeps its bound, reaches no place), 0 not checkable here, 1 with no record" in out
         assert "stale: 1\n  EVD-02: past its watch" in out
         assert "unrecorded: 1\n  EVD-03" in out           # an unreadable record is W14's, and not judged either
 

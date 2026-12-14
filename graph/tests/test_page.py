@@ -104,10 +104,12 @@ class TestTheModel:
         assert c["Z2.DEV"][0] == "beyond" and c["Z2.DEV"][3] == ["EVD-01"]
         assert any("beyond its evidence" in r for r in c["Z2.DEV"][2])
         # stale evidence is marked with the engine's reason; what it alone backs is drawn beyond it exactly where the
-        # engine bounds it, and is never measured by it
+        # engine bounds it, which is everywhere (stale evidence keeps its bound and reaches no place), and is never
+        # measured by it
         assert by["EVD-03"]["worst"] == "stale" and "stale" in by["EVD-03"]["at"]["Z1.DEV"][2][0]
+        assert by["DEC-d"]["at"]
         for p, s in by["DEC-d"]["at"].items():
-            assert (s[0] == "beyond") == ("DEC-d" in logic.bounded(p)) and s[1] != "measured", (p, s)
+            assert s[0] == "beyond" and "DEC-d" in logic.bounded(p) and s[1] != "measured", (p, s)
         # a threat defended on credit (its only defender is chosen), defended, and undefended
         assert {s[0] for s in by["ATK-01"]["at"].values()} - {"undefended"} == {"defended on credit"}
         assert by["ATK-02"]["at"]["Z1.DEV"][0] == "defended" and by["ATK-02"]["at"]["Z2.DEV"][0] == "undefended"

@@ -1,9 +1,9 @@
 """The engine's rules new in version 2, each on a small graph: evidence that contradicts (a statement can be false),
-evidence that bounds a claim to its reach, stale evidence read as absent (it neither bounds, measures nor
-contradicts), a bridge that carries only standing evidence, and what the
-cascade says when a contradiction comes to stand or is lifted."""
+evidence that bounds a claim to its reach, stale evidence that keeps its bound and stops counting (it reaches no place,
+measures nothing and fails nothing), a bridge that carries only standing evidence, and what the cascade says when a
+contradiction comes to stand or is lifted."""
 from specgraph.engine import Logic, build_indexes, grid_of, node_domains, read_as_logic
-from helpers import META, edge, node, run, section
+from helpers import META, edge, graph, node, run, section
 
 
 def logic(nodes, edges, stale=None):
@@ -11,16 +11,6 @@ def logic(nodes, edges, stale=None):
     byid, _, _ = build_indexes(nodes, edges)
     grid = grid_of(meta)
     return Logic(meta, nodes, edges, byid, grid, node_domains(nodes, grid), stale or {})
-
-
-def assert_reads_as_without(stale, without):
-    """Every assertion and threat reads, place by place, as it does in the graph without the stale evidence's links:
-    outcome, knowledge and what keeps it from holding."""
-    for e in stale.elements:
-        for n in without.at(e)[0]:
-            if stale.is_assertion(n) or stale.kind(n) == "threat":
-                assert (stale.outcome(n, e), stale.knowledge(n, e), stale.why_not(n, e)) == \
-                    (without.outcome(n, e), without.knowledge(n, e), without.why_not(n, e)), (n, e)
 
 
 def row(nid, reason):
@@ -74,13 +64,33 @@ class TestContradicts:
         assert lg.outcome("EVD-01", "Z2.BETA") == "stands"
         assert lg.outcome("REQ-01", "Z2.BETA") == "fails"
 
-    def test_stale_evidence_contradicts_nothing(self):
-        # stale evidence is read as absent: what it contradicts reads as if it had never been contradicted
+    def test_stale_evidence_fails_nothing_and_holds_back_what_it_contradicts(self):
+        # stale evidence never falsifies: what it contradicts is not argued yet where the link counts, never failed,
+        # and holds where the link does not count
         nodes, edges = self.graph()
         lg = logic(nodes, edges, stale={"EVD-01": "its code changed"})
         assert lg.outcome("EVD-01", "Z2.BETA") == "stale"
-        assert lg.outcome("REQ-01", "Z2.BETA") == "holds" and lg.why_not("REQ-01", "Z2.BETA") == []
-        assert_reads_as_without(lg, logic(nodes, [x for x in edges if x["from"] != "EVD-01"]))
+        for e in ("Z2.BETA", "Z1.BETA~Z2.BETA"):
+            assert lg.outcome("REQ-01", e) == "not argued yet", e
+            assert lg.why_not("REQ-01", e) == ["contradicted by EVD-01, which is stale: it fails nothing, and holds "
+                                               "this back until it is renewed or retired"], e
+            assert lg.outcome("ARG-01", e) == "not argued yet", e
+        assert lg.outcome("REQ-01", "Z2.PROD") == "holds" and lg.outcome("REQ-01", "Z1.BETA") == "holds"
+        # stale evidence that could not stand even with every gap filled holds nothing back: here a standing run
+        # contradicts its bridge
+        nodes += [node("EVD-02", ["Z2.BETA"]), node("ASM-02", ["all"])]
+        edges += [edge("EVD-02", "requires", "ASM-02"), edge("EVD-02", "contradicts", "ASM-01")]
+        lg = logic(nodes, edges, stale={"EVD-01": "its code changed"})
+        assert lg.outcome("ASM-01", "Z2.BETA") == "fails"
+        assert lg.outcome("REQ-01", "Z2.BETA") == "holds"
+
+    def test_the_cascade_lifts_a_stale_contradiction(self):
+        # revising the stale evidence frees what it held back, as it frees what fresh evidence failed
+        nodes, edges = self.graph()
+        lg = logic(nodes, edges, stale={"EVD-01": "its code changed"})
+        lifted = lg.what_if(["EVD-01"])["lifted"]
+        assert lifted["REQ-01"] == {"not argued yet -> holds: contradiction by EVD-01 lifted": {
+            "Z2.BETA", "Z1.BETA~Z2.BETA", "Z2.BETA~Z3.BETA", "Z2.BETA>PROD", "Z2.DEV>BETA"}}
 
     def test_a_contradiction_that_depends_on_a_contradiction_is_read_well_founded(self):
         # EVD-02 contradicts ASM-01, the bridge EVD-01 stands on: EVD-01 no longer stands, so REQ-01 holds again
@@ -176,27 +186,106 @@ class TestBounds:
         assert lg.outcome("ARG-01", "Z1.DEV") == "holds"
         assert lg.outcome("ARG-01", "Z2.DEV") == "not argued yet"
 
-    def test_stale_backing_is_read_as_absent(self):
-        # a claim whose only evidence is stale is argued and unbounded, as if it had never been measured
+    def test_stale_backing_keeps_its_bound_and_reaches_no_place(self):
+        # a claim whose only evidence is stale is not argued yet wherever it is present, never failed: its
+        # measurement no longer says where it holds
         nodes, edges = self.graph()
         lg = logic(nodes, edges, stale={"EVD-01": "past its watch"})
+        stale = "beyond its evidence here: EVD-01 is stale, so it reaches no place until it is renewed or retired"
         for e in ("Z2.BETA", "Z1.BETA"):
             assert (lg.outcome("ARG-01", e), lg.knowledge("ARG-01", e), lg.why_not("ARG-01", e)) == \
-                ("holds", "argued", []), e
-        assert_reads_as_without(lg, logic(nodes, [x for x in edges if x["from"] != "EVD-01"]))
-        # beside evidence that counts, stale evidence adds nothing: the claim is bounded by the other alone
+                ("not argued yet", "argued", [stale]), e
+        # beside evidence that counts, the claim holds where that evidence reaches, and nowhere else
         nodes.append(node("EVD-02", ["Z2.BETA"]))
         edges += [edge("EVD-02", "backs", "ARG-01"), edge("EVD-02", "requires", "ASM-09")]
         lg = logic(nodes, edges, stale={"EVD-01": "past its watch"})
+        assert (lg.outcome("ARG-01", "Z2.BETA"), lg.knowledge("ARG-01", "Z2.BETA")) == ("holds", "measured")
         assert lg.outcome("ARG-01", "Z1.BETA") == "not argued yet"
         assert lg.why_not("ARG-01", "Z1.BETA") == [
-            "beyond its evidence here: EVD-02 does not reach this place, nor does an assumption it requires"]
+            "beyond its evidence here: EVD-01 is stale, so it reaches no place until it is renewed or retired; "
+            "EVD-02 does not reach this place, nor does an assumption it requires"]
+
+    def test_stale_backing_carries_nothing_over_its_bridge(self):
+        nodes, edges = self.graph(bridge_domain=("Z2.BETA", "Z3.*"))
+        assert logic(nodes, edges).outcome("ARG-01", "Z3.SCALE") == "holds"
+        lg = logic(nodes, edges, stale={"EVD-01": "its code changed"})
+        assert lg.outcome("ARG-01", "Z3.SCALE") == "not argued yet"
+        assert lg.knowledge("ARG-01", "Z3.SCALE") == "argued"
 
     def test_an_unbacked_claim_is_not_bounded_and_retired_evidence_unbounds(self):
         nodes, edges = self.graph()
         assert logic(nodes, edges[:1]).outcome("ARG-01", "Z1.BETA") == "holds"
         nodes[2]["status"] = "retired"
         assert logic(nodes, edges).outcome("ARG-01", "Z1.BETA") == "holds"
+
+
+class TestStaleKeepsItsBound:
+    """A run backs a claim on one zone; the claim also names a place in another zone, four places beyond the run's
+    reach (a cell, its two transitions, its interface with a third zone), where it is not argued yet. When the run
+    goes stale, the claim must not come to hold there: stale evidence keeps its bound, and stops counting where it
+    reached. Before 0.4.3 a stale run was read as absent, which unbounded the claim and made it hold on those four."""
+
+    BEYOND = {"Z1.BETA", "Z1.BETA>PROD", "Z1.BETA~Z3.BETA", "Z1.DEV>BETA"}
+    REACHED = {"Z2.BETA", "Z2.BETA>PROD", "Z2.BETA~Z3.BETA", "Z2.DEV>BETA", "Z1.BETA~Z2.BETA"}
+
+    def graph(self):
+        nodes = [node("ARG-05", ["Z1.BETA", "Z2.BETA"]), node("ASM-01", ["all"]), node("EVD-01", ["Z2.*"]),
+                 node("ASM-09", ["Z2.*"]),
+                 # a requirement backed by the same run and by another, live, on the third zone
+                 node("REQ-02", ["all"]), node("DEC-a", ["all"]), node("EVD-02", ["Z3.*"]), node("ASM-08", ["Z3.*"])]
+        edges = [edge("ARG-05", "requires", "ASM-01"), edge("EVD-01", "backs", "ARG-05"),
+                 edge("EVD-01", "requires", "ASM-09"),
+                 edge("DEC-a", "satisfies", "REQ-02"), edge("EVD-01", "backs", "REQ-02"),
+                 edge("EVD-02", "backs", "REQ-02"), edge("EVD-02", "requires", "ASM-08")]
+        return nodes, edges
+
+    def outcomes(self, lg, nid):
+        return {e: lg.outcome(nid, e) for e in lg.elements if lg.present(nid, e)}
+
+    def test_the_four_places_beyond_a_stale_run_stay_not_argued_yet(self):
+        nodes, edges = self.graph()
+        fresh = self.outcomes(logic(nodes, edges), "ARG-05")
+        assert {e for e, o in fresh.items() if o == "not argued yet"} == self.BEYOND
+        assert {e for e, o in fresh.items() if o == "holds"} == self.REACHED
+        stale = logic(nodes, edges, stale={"EVD-01": "its code changed"})
+        # nowhere does it come to hold; where the run reached, it falls to not argued yet, never failing
+        assert set(self.outcomes(stale, "ARG-05").values()) == {"not argued yet"}
+        for e in self.BEYOND | self.REACHED:
+            assert stale.knowledge("ARG-05", e) == "argued"
+            assert stale.why_not("ARG-05", e) == ["beyond its evidence here: EVD-01 is stale, so it reaches no place "
+                                                  "until it is renewed or retired"], e
+
+    def test_beside_a_live_run_the_claim_narrows_to_it(self):
+        nodes, edges = self.graph()
+        lg = logic(nodes, edges, stale={"EVD-01": "its code changed"})
+        got = self.outcomes(lg, "REQ-02")
+        assert {e for e, o in got.items() if o == "holds"} == {e for e in lg.elements if lg.reaches("EVD-02", e)}
+        assert set(got.values()) == {"holds", "not argued yet"}
+        assert lg.knowledge("REQ-02", "Z3.PROD") == "measured"
+        assert got["Z2.BETA"] == "not argued yet"          # where only the stale run reached
+
+    def test_what_rests_on_it_and_what_it_defends_follow(self):
+        # a decision backed only by the stale run is not argued yet, so the threat it alone defends is undefended
+        nodes, edges = self.graph()
+        nodes += [node("DEC-b", ["all"]), node("ATK-01", ["all"]), node("REQ-03", ["all"]), node("DEC-c", ["all"])]
+        edges += [edge("EVD-01", "backs", "DEC-b"), edge("DEC-b", "defends", "ATK-01"),
+                  edge("ATK-01", "obstructs", "REQ-03"), edge("DEC-c", "satisfies", "REQ-03")]
+        fresh = logic(nodes, edges)
+        assert (fresh.outcome("ATK-01", "Z2.PROD"), fresh.outcome("REQ-03", "Z2.PROD")) == ("defended", "holds")
+        lg = logic(nodes, edges, stale={"EVD-01": "its code changed"})
+        assert lg.outcome("DEC-b", "Z2.PROD") == "not argued yet"
+        assert (lg.outcome("ATK-01", "Z2.PROD"), lg.outcome("REQ-03", "Z2.PROD")) == ("undefended", "not argued yet")
+
+    def test_the_lint_and_why_say_so(self):
+        # a paper past its watch is stale with no repository; the evidence line and `why` name what it holds back
+        nodes, edges = self.graph()
+        nodes[2].update(source="paper", reviewed="2024-01-01", watch=30)
+        code, out = run(nodes, edges, "--today", "2024-06-01")
+        assert code == 0, out
+        assert "evidence: 1 stale (keeps its bound, reaches no place), 0 not checkable here" in out
+        assert "0 assertion(s) fail somewhere (0 contradicted by evidence), 2 more not argued yet somewhere" in out
+        assert "EVD-01 is stale, so it reaches no place until it is renewed or retired" in \
+            graph(nodes, edges, "why", "ARG-05")
 
 
 class TestRecords:
@@ -244,4 +333,4 @@ class TestRecords:
             "measured"
         lg = read_as_logic(META, nodes, edges, today=datetime.date(2024, 1, 12))
         assert lg.outcome("EVD-01", "Z1.DEV") == "stale"
-        assert (lg.outcome("ARG-01", "Z1.DEV"), lg.knowledge("ARG-01", "Z1.DEV")) == ("holds", "argued")
+        assert (lg.outcome("ARG-01", "Z1.DEV"), lg.knowledge("ARG-01", "Z1.DEV")) == ("not argued yet", "argued")

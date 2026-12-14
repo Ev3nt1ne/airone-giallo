@@ -67,11 +67,15 @@ graph allows it, and shows such a defence apart, so that hope is never read as d
 Where only its bridge reaches, evidence measures a place only if it stands on every place of its own. *A bridge
 carries a result to other places; evidence that stands nowhere has no result to carry.*
 
-**Stale evidence is read as absent.** It neither bounds, nor measures, nor contradicts: a claim whose only evidence is
-stale reads exactly as it would with none, *argued* and unbounded where its other support holds, and what the evidence
-contradicted is no longer failed by it. The lint still counts it as stale, so it is renewed or retired. *Otherwise
-measuring a claim and letting the measurement go stale would leave the claim worse off than never measuring it, and
-nobody would record evidence.*
+**Stale evidence keeps its bound and stops counting.** It still bounds what it backs, and reaches no place, its
+bridge's included: a claim whose only evidence is stale is *not argued yet* wherever it is present, never failed, and
+beside evidence that counts it holds only where that evidence reaches. It measures nothing. What it contradicts is at
+best not argued yet where the link counts, never failed by it: stale evidence never falsifies. The lint counts it as
+stale, so it is renewed or retired. *A stale record says that what was measured has moved since; reading the evidence
+as absent would unbound the claim and let it hold on places no measurement ever reached.*
+
+🔻 *Changed in SpecGraph 0.4.3 (2026-12-14): until then stale evidence was read as absent, which unbounded what it
+alone backed. The rules' change note says why.*
 
 ## The holding rule
 
@@ -81,7 +85,7 @@ For any assertion X, on one place:
 holds(X)  ⇔  base(X)
           ∧  every premise of X holds                       (needs all)
           ∧  every threat against X is defended             (attacks: all of its threats)
-          ∧  no evidence that stands contradicts X          (attacks)
+          ∧  no evidence that stands contradicts X          (attacks; stale evidence holds X back)
           ∧  the place is within the reach of X's backing   (bounds, when X is backed)
 
 base(X)   =  true                               when X is given, chosen, or argued from its premises

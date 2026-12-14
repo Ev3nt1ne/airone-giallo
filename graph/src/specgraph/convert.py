@@ -166,7 +166,7 @@ def convert(data):
             report["attributes to state"].append(f"`{attr}` on {len(missing)} {kind_}(s): {', '.join(missing)}")
     if any(n.get("kind") == "evidence" for n in nodes):
         report["outcome may differ"].append("evidence now bounds what it backs: a claim holds only where its backing "
-                                            "reaches, and stale evidence is read as absent")
+                                            "reaches, and stale evidence keeps its bound and reaches no place")
 
     # the links
     nodes_by = {n["id"]: n for n in nodes}

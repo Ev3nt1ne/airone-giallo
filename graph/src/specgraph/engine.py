@@ -20,8 +20,10 @@ so an assertion supported only through itself fails; with contradictions, the pe
 alternate to a fixed point (the well-founded reading of negation).
 
 EVIDENCE stands where it awaits no open that misses an argument and everything it requires holds; STALE evidence (its
-record says the code it ran on changed, or its review is past its watch) is read as absent: it neither bounds, nor
-measures, nor contradicts, so a claim whose only evidence is stale reads as if it had none. A THREAT is undefended,
+record says the code it ran on changed, or its review is past its watch) keeps its bound and stops counting: it still
+bounds what it backs but reaches no place, its bridge included, so a claim whose only evidence is stale is not argued
+yet wherever it is present; it measures nothing; and what it contradicts is at best not argued yet where the link
+counts, never failed by it. A THREAT is undefended,
 defended, or defended ON CREDIT (every defender that holds there is taken as given). Each assertion's KNOWLEDGE on a
 place is computed: measured (backing that stands reaches it, and it awaits no open that misses evidence), given (an
 assumption taken as given, a decision), argued otherwise. What holds is computed from the graph, never read from a
@@ -171,29 +173,33 @@ class Logic:
         return obs, dfd
 
     def contradictions(self, e):
-        """{assertion: [evidence]}: the `contradicts` links that count at e; stale evidence contradicts nothing."""
+        """{assertion: [evidence]}: the `contradicts` links that count at e, stale evidence's included (`solve` reads
+        a stale contradiction as one whose standing is not argued yet: it keeps its target from holding, never fails
+        it)."""
         _, rel = self.at(e)
         con = {}
         for frm, to in rel.get("contradicts", []):
-            if self.is_assertion(to) and frm not in self.stale:
+            if self.is_assertion(to):
                 con.setdefault(to, []).append(frm)
         return con
 
     def reaches(self, x, e, own=None):
         """Does evidence x reach e: x, or an assumption taken as given that x requires (its bridge), is present at e,
-        within the link's own domain where it has one. Staleness is read by `bounded`."""
+        within the link's own domain where it has one. Staleness is read by `bounded`: stale evidence reaches no
+        place."""
         if own is not None and not self.covers(own, e):
             return False
         return self.present(x, e) or any(self.present(a, e) for a in self.bridges.get(x, []))
 
     def bounded(self, e, dropped=frozenset()):
         """{assertion: [its evidence]} for the assertions present at e that are backed and that none of their
-        backing reaches while it counts (not in `dropped`, which --what-if uses for changed evidence). Stale evidence
-        is read as absent: a claim whose only backing is stale is not bounded."""
+        backing reaches while it counts (not stale, and not in `dropped`, which --what-if uses for changed evidence).
+        Stale evidence keeps its bound and reaches no place: a claim whose only backing is stale is bounded on every
+        place it is present."""
         out = {}
         for n, xs in self.evidence_of.items():
-            xs = [(x, own) for x, own in xs if x not in self.stale]
-            if xs and self.present(n, e) and not any(x not in dropped and self.reaches(x, e, own) for x, own in xs):
+            if self.present(n, e) and not any(x not in dropped and x not in self.stale and self.reaches(x, e, own)
+                                              for x, own in xs):
                 out[n] = sorted({x for x, _ in xs})
         return out
 
@@ -202,7 +208,8 @@ class Logic:
         """(holds, possible, sure, maybe) at e, with the `forced` assertions made to fail, the `forced` threats left
         undefended and the `forced` evidence made not to stand and to stop counting. `possible` is what holds or is
         not argued yet; `sure` maps each assertion to the contradicting evidence that stands there, `maybe` to the
-        contradicting evidence that would stand were every gap filled.
+        contradicting evidence that would stand were every gap filled. Stale evidence is never sure, so it fails
+        nothing, and is maybe where it would stand, so what it contradicts is at best not argued yet.
 
         A contradicted assertion cannot hold where contradicting evidence might stand, and cannot even be possible
         where some stands. Whether evidence stands depends on what it requires, which may depend on other
@@ -245,8 +252,11 @@ class Logic:
                     changed = True
             return h
 
+        # stale evidence never surely stands (it falsifies nothing) and may stand (what it contradicts is at best not
+        # argued yet)
         def standing(h, optimistic):
-            return {n: [x for x in xs if x not in forced and (optimistic or x not in waiting)
+            return {n: [x for x in xs if x not in forced
+                        and (optimistic or (x not in waiting and x not in self.stale))
                         and all(r in h or (optimistic and r not in present) for r in req.get(x, []))]
                     for n, xs in con.items()}
 
@@ -277,7 +287,7 @@ class Logic:
 
     def contradicted(self, nid, e):
         """(sure, maybe) for an assertion at e: the contradicting evidence that stands there, and the contradicting
-        evidence whose standing is not argued yet there."""
+        evidence whose standing is not argued yet there, stale evidence among it."""
         self._states(e)
         sure, maybe = self._contra[e]
         s = sorted(sure.get(nid, []))
@@ -350,12 +360,17 @@ class Logic:
         if sure:
             out.append(f"contradicted by {', '.join(sure)}")
         for x in maybe:
+            if x in self.stale:
+                out.append(f"contradicted by {x}, which is stale: it fails nothing, and holds this back until it is "
+                           "renewed or retired")
+                continue
             why = "it awaits an open here" if x in waiting \
                 else "what it requires is not argued yet here"
             out.append(f"contradicted by {x} if it stands ({why})")
         bound = self.bounded(e).get(nid)
         if bound:
             out.append("beyond its evidence here: " + "; ".join(
+                f"{x} is stale, so it reaches no place until it is renewed or retired" if x in self.stale else
                 f"{x} does not reach this place, nor does an assumption it requires" for x in bound))
         if nid in waiting:
             qs = sorted(to for frm, to in self.at(e)[1].get("awaits", [])

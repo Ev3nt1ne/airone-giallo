@@ -25,9 +25,9 @@ on the reason it holds. *A reason kept as a comment cannot be read back by any t
 | needs all | `requires` | an assertion | a footing node; or a sub-goal, from its parent goal | X requires P | P is a premise of X | X holds only where every P holds |
 | needs all | `awaits` | an assertion, or evidence | an open | X awaits O | O is a gap in X | missing an argument: X is at best not argued yet (evidence does not stand); missing evidence: X keeps its outcome and is not measured |
 | needs one | `satisfies` | see below | | S satisfies X | X is satisfied by S | X's base holds where one S holds |
-| bounds | `backs` | evidence | an assertion, not the objective | E backs X | X is backed by E | X holds only where E reaches, and is measured there; beyond, not argued yet; stale E is read as absent |
+| bounds | `backs` | evidence | an assertion, not the objective | E backs X | X is backed by E | X holds only where E reaches, and is measured there; beyond, not argued yet; stale E keeps its bound and reaches no place |
 | attacks | `obstructs` | a threat | a requirement, or an assumption about an agent | T obstructs X | X is obstructed by T | X holds only where T is defended; elsewhere not argued yet |
-| attacks | `contradicts` | evidence | an assertion, not the objective | E contradicts X | X is contradicted by E | X fails where E stands |
+| attacks | `contradicts` | evidence | an assertion, not the objective | E contradicts X | X is contradicted by E | X fails where E stands; stale E leaves X at best not argued yet |
 | attacks | `defends` | a footing node | a threat | D defends T | T is defended by D | T is defended where D holds; on credit where every defender that holds is given |
 
 What may satisfy what, exactly:

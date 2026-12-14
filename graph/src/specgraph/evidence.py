@@ -5,7 +5,8 @@ An evidence node may record what it was produced from:
                     from the repository's top); STALE when one of those paths changed between the commit and the
                     revision read (the working tree, unless a revision is given);
   a paper or proof  `reviewed: YYYY-MM-DD` and `watch: <days>`; STALE past its watch.
-Stale evidence is read as absent: it neither bounds, measures nor contradicts (the engine). Evidence that records
+Stale evidence keeps its bound and stops counting: it reaches no place, measures nothing and fails nothing (the
+engine). Evidence that records
 neither is not judged ("no record"); a well-formed run record that git cannot judge here (no repository, a commit this clone does not hold, a
 path that did not exist at the commit) is "not checkable", never an error. Only a malformed record is W14, and the
 evidence is then not judged either.

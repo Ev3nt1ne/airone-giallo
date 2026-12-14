@@ -178,9 +178,9 @@ join are data, `meta.families`, which the profiles carry (W0).
 | `needs-all` | an assertion | an open | `awaits` | it is a gap in the source | `missing: argument`: the source is at best not argued yet; `missing: evidence`: no effect on the outcome, the source is not measured |
 | `needs-all` | evidence | an open | `awaits` | it is a gap in the evidence | `missing: argument`: the evidence does not stand, so what it contradicts is at best not argued yet and what it backs is not measured by it; `missing: evidence`: no effect |
 | `needs-one` | a goal → an objective; a requirement, an assumption about an agent, or a sub-goal → a goal; a decision → a requirement; a decision → an assumption about an agent | | `satisfies` | it is satisfied by the source | the target's base holds where one satisfier holds |
-| `bounds` | evidence | an assertion, never the objective | `backs` | it is backed by the evidence | the target holds only where the evidence reaches, and is measured there; stale evidence is read as absent (§5.3) |
+| `bounds` | evidence | an assertion, never the objective | `backs` | it is backed by the evidence | the target holds only where the evidence reaches, and is measured there; stale evidence keeps its bound and reaches no place (§5.3) |
 | `attacks` | a threat | a requirement, an assumption about an agent | `obstructs` | it is obstructed by the threat | the target holds only where the threat is defended; elsewhere it is not argued yet, never failing for it |
-| `attacks` | evidence | an assertion, never the objective | `contradicts` | it is contradicted by the evidence | the target fails where the evidence stands |
+| `attacks` | evidence | an assertion, never the objective | `contradicts` | it is contradicted by the evidence | the target fails where the evidence stands; where it is stale, the target is at best not argued yet (§5.3) |
 | `attacks` | footing | a threat | `defends` | it is defended by the source | the threat is defended where one defender holds; on credit where every defender that holds there is given |
 
 - **Four families, not three.** *Removing a claim's evidence does not weaken the claim, it unbounds it: evidence limits
@@ -220,8 +220,8 @@ where the link has one. Only the evidence's own assumptions bridge. *An assumpti
 nothing about where the measurement was taken, and would carry one run to every place.* An assertion backed by
 evidence holds only where some backing that counts reaches; beyond, it is at best **not argued yet** (*beyond its
 evidence*), never failing for it, *since a new run or a new bridge would fill the gap.* Of the links from evidence,
-only `contradicts` makes an assertion fail. An assertion with no backing is not bounded, nor is one whose only backing
-is stale (§5.3).
+only `contradicts` makes an assertion fail. An assertion with no backing is not bounded; one whose every backing is
+stale is bounded everywhere, since stale evidence reaches no place (§5.3).
 
 Where only the bridge reaches, the evidence measures the place only if it stands on every place of its own and the
 bridge holds there. *A bridge carries a result to other places; evidence that stands nowhere has no result to carry.*
@@ -230,11 +230,15 @@ bridge holds there. *A bridge carries a result to other places; evidence that st
 
 Evidence **stands** where it awaits no open that misses an argument and what it requires holds. Evidence is **stale**
 when a test or a run's `paths` changed between its `commit` and the working tree, or a paper or a proof is past
-`reviewed` plus `watch`. **Stale evidence is read as absent**: it neither bounds, nor measures, nor contradicts. A
-claim whose only evidence is stale reads exactly as it would with none (argued and unbounded where its other support
-holds), and what stale evidence contradicts no longer fails by it; the evidence line still counts it as stale (§12).
-*Otherwise measuring a claim and letting the measurement go stale would leave the claim worse off than never measuring
-it, and nobody would record evidence.* A record git cannot check (a commit the clone does not hold, as in a shallow
+`reviewed` plus `watch`. **Stale evidence keeps its bound and stops counting.** It still bounds what it backs, and
+reaches no place, its bridge's places included: what it backs holds only where other backing that counts reaches, so
+a claim whose only evidence is stale is not argued yet wherever it is present, never failed, until a new run or review
+renews the record. It measures nothing. What it contradicts is at best not argued yet where the link counts, wherever
+the evidence would stand were every gap filled, and never fails by it: *stale evidence never falsifies.* The evidence
+line counts it as stale (§12). *A stale record says that what was measured has moved since: the claim is no better
+known than before it was measured, and reading the evidence as absent would unbound the claim and let it hold on
+places no measurement ever reached.* A claim is unbounded on purpose by retiring its evidence or removing the link, a
+change the batch preview shows. A record git cannot check (a commit the clone does not hold, as in a shallow
 checkout) is counted as not checkable, never as stale. Name the paths narrowly: *any change to them, a comment
 included, makes the run stale.*
 
@@ -256,7 +260,7 @@ For any assertion X on one place:
 holds(X)  ⇔  base(X)
            ∧  every premise of X holds                    (needs-all)
            ∧  every threat against X is defended           (attacks: all of its threats)
-           ∧  no evidence that stands contradicts X        (attacks)
+           ∧  no evidence that stands contradicts X        (attacks; stale evidence holds X back, §5.3)
            ∧  the place is within the reach of X's backing (bounds, when X is backed)
            ∧  X awaits no open with missing: argument      (needs-all)
 
@@ -286,9 +290,10 @@ defended(T) on a place  ⇔  some defender of T holds there                     
 
 An assertion that does not hold is **not argued yet** where it would hold if every open with `missing: argument` were
 answered, every assertion without a satisfier were satisfied, every threat were defended, every required node absent
-from the place held, every piece of evidence whose standing is not argued yet were settled, and every backing reached
-the place. Otherwise it **fails**. *"Not argued yet" is a hole someone has to fill; "fails" is a
-contradiction in what is written or in what was measured. The two call for different work, so they are kept apart.*
+from the place held, every piece of evidence whose standing is not argued yet were settled (stale evidence among them),
+and every backing reached the place. Otherwise it **fails**. *"Not argued yet" is a hole someone has to fill; "fails"
+is a contradiction in what is written or in what was measured. The two call for different work, so they are kept
+apart.*
 
 Both readings are least fixpoints, so **an assertion supported only through itself fails**. Whether evidence stands
 may rest on what other evidence contradicts, so the two readings, what holds and what could hold, are computed in
@@ -615,7 +620,8 @@ migration: the nodes then say where they hold (W1).
   sweep by ID and review owed (§14), the new checks W12 to W16 and the evidence line, light warnings (§12), the
   conversion from version 1 (§15), and what is general and what a project configures (§17).
 - 2026-12-07, after the reviews of the version 2 build: stale evidence is read as absent (it neither bounds, nor
-  measures, nor contradicts), since otherwise a measurement that went stale left its claim worse off than none (§5.3);
+  measures, nor contradicts), since otherwise a measurement that went stale left its claim worse off than none (§5.3;
+  ✏️ replaced on 2026-12-14, below);
   a goal is argued from its sub-goals only on the places where a link to one counts (§6); a bridge carries only
   evidence that stands on its own places (§5.2); evidence may await an open (§5.1); on credit is the knowledge state
   *given*, and a defence is on credit only when every defender that holds is given (§3, §5.1). The rule that a
@@ -623,3 +629,9 @@ migration: the nodes then say where they hold (W1).
   decision stands on being chosen. W5 is dropped (the lint has no such check); the rows of L-8, W10, W14, W15 and W16
   and the lines after the table say what the lint checks and prints (§12). The read side refuses a version 1 file
   (§10), and `convert` is written in its real form (§15).
+- 2026-12-14, SpecGraph 0.4.3: **stale evidence keeps its bound and stops counting** (§5.1's `bounds` and
+  `contradicts` rows, §5.2, §5.3, §6), replacing "read as absent". Read as absent, a claim whose only evidence went
+  stale lost its bound and came to hold on places its evidence had never reached, more than it held while the evidence
+  was fresh. Stale evidence now still bounds what it backs and reaches no place, its bridge included, so what it alone
+  backs is not argued yet until it is renewed or retired; it measures nothing; and what it contradicts is at best not
+  argued yet where the link counts, never failed by it. Retiring the evidence, or removing the link, still unbounds.

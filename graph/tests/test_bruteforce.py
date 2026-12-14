@@ -150,9 +150,8 @@ def reference(grid, nodes, edges, stale, e, standing_only=False):
     def reaches(x, own):
         return (own is None or grid.covers(own, e)) and (present(x) or any(present(b) for b in bridge.get(x, [])))
 
-    # stale evidence is read as absent: it neither bounds, nor measures, nor contradicts
-    counting = {n: [(x, own) for x, own in xs if x not in stale] for n, xs in backing.items()}
-    bounded = {n for n in A if counting.get(n) and not any(reaches(x, own) for x, own in counting[n])}
+    # stale evidence keeps its bound and reaches no place: a backed claim is bounded wherever no fresh backing reaches
+    bounded = {n for n in A if backing.get(n) and not any(x not in stale and reaches(x, own) for x, own in backing[n])}
 
     def F(S, optimistic, blocked):
         out = set()
@@ -175,11 +174,13 @@ def reference(grid, nodes, edges, stale, e, standing_only=False):
                   if F(set(S), optimistic, blocked) <= set(S)]
         return set.intersection(*closed)
 
+    # stale evidence never surely stands, so it fails nothing; it may stand, so what it contradicts is at best not
+    # argued yet
     def stands(x, S, optimistic):
         return (optimistic or (x not in waiting and x not in stale)) and \
             all(r in S or (optimistic and r not in P) for r in out_(x, "requires"))
 
-    contra = {n: [x for x in in_(n, "contradicts") if x not in stale] for n in A}
+    contra = {n: in_(n, "contradicts") for n in A}
     holds = set()
     while True:
         sure = {n for n in A if any(stands(x, holds, False) for x in contra[n])}

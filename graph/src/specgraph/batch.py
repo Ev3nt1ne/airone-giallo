@@ -540,8 +540,8 @@ def run(batch_path, graph_path, root=None, apply=False, additive=False, today=No
                 print(f"     {n:<24} on {', '.join(es)}")
         print_review_owed(rest_on_new_holds(before, after, lg1), after)
         if lg0.stale or lg1.stale:
-            print(f"   stale evidence (read as absent): before {', '.join(sorted(lg0.stale)) or 'none'}; "
-                  f"after {', '.join(sorted(lg1.stale)) or 'none'}")
+            print(f"   stale evidence (keeps its bound, reaches no place): before "
+                  f"{', '.join(sorted(lg0.stale)) or 'none'}; after {', '.join(sorted(lg1.stale)) or 'none'}")
         print_contradictions(ops, contradictions(lg0, data0), contradictions(lg1, data1))
         print("3. what each change leaves missing: the links it removes, sets aside, or leaves pointing at a node it "
               "retires; the nodes it touches that W12 lists (a chosen decision that states no premise)")

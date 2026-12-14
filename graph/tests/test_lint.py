@@ -198,25 +198,31 @@ class TestSchemaRules:
         code, out = run([node("OPEN-01", ["all"], kind="decision")], [])     # by kind, not by family
         assert "ERROR W4 OPEN-01 serves nothing" in out
 
-    def test_w6_evidence_names_its_system_and_its_bridge(self):
-        nodes = [node("EVD-01", ["Z2.BETA"], system=None), node("ASM-01", ["Z2.BETA", "Z2.PROD"]),
-                 node("ARG-01", ["Z2.BETA"])]
-        edges = [edge("EVD-01", "requires", "ASM-01"), edge("ARG-01", "requires", "ASM-01"),
-                 edge("EVD-01", "backs", "ARG-01")]
-        code, out = run(nodes, edges[:2])                  # evidence that backs nothing is not asked
+    def test_w6_evidence_measured_on_a_stand_in_requires_a_bridge(self):
+        nodes = [node("EVD-01", ["Z2.BETA"], system="a load test on one bench"),
+                 node("ASM-01", ["Z2.BETA", "Z2.PROD"]), node("ARG-01", ["Z2.BETA"])]
+        edges = [edge("ARG-01", "requires", "ASM-01"), edge("EVD-01", "backs", "ARG-01"),
+                 edge("EVD-01", "requires", "ASM-01")]
+        code, out = run(nodes, edges[:1])                  # evidence that backs nothing is not asked
         assert "W6" not in out
-        code, out = run(nodes, edges)
-        assert "ERROR W6 EVD-01 names no system" in out
+        code, out = run(nodes, edges[:2])                  # a stand-in and no bridge
+        assert "ERROR W6 EVD-01 was measured on 'a load test on one bench' and requires no bridge" in out
         assert code == 1
-        nodes[0]["system"] = "a load test on one bench"
         code, out = run(nodes, edges)
         assert "W6" not in out
-        nodes[1]["domain"] = ["Z2.PROD"]            # the assumption no longer covers the evidence
-        assert "ERROR W6 EVD-01 names no system" in run(nodes, edges)[1]
-        # the bridge must be taken as given
-        nodes[1] = node("ASM-01", ["Z2.BETA", "Z2.PROD"], support="premises")
-        code, out = run(nodes + [node("ASM-02", ["all"])], edges + [edge("ASM-01", "requires", "ASM-02")])
-        assert "ERROR W6 EVD-01 names no system" in out
+        # evidence that names no system measured its own places, and needs no bridge for them
+        nodes[0]["system"] = None
+        code, out = run([{k: v for k, v in n.items() if v is not None} for n in nodes], edges[:2])
+        assert "W6" not in out
+        nodes[0]["system"] = "a load test on one bench"
+        nodes[1]["domain"] = ["Z2.PROD"]            # the bridge no longer covers the evidence
+        assert "ERROR W6 EVD-01 was measured on" in run(nodes, edges)[1]
+        # a bridge need not be taken as given: one argued from its premises carries the evidence as well
+        nodes[1]["domain"] = ["Z2.BETA", "Z2.PROD"]
+        nodes.append(node("ARG-02", ["Z2.BETA", "Z2.PROD"]))
+        edges[2] = edge("EVD-01", "requires", "ARG-02")
+        code, out = run(nodes, edges + [edge("ARG-02", "requires", "ASM-01")])
+        assert "W6" not in out and "ERROR" not in out, out
 
     def test_l3_premises_are_named(self):
         code, out = run([node("ARG-01", ["all"])], [])

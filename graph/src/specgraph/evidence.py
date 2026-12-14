@@ -4,7 +4,9 @@ An evidence node may record what it was produced from:
   a run or a test   `commit:` (the commit it ran at, quoted hex) and `paths:` (the code its result depends on, as paths
                     from the repository's top); STALE when one of those paths changed between the commit and the
                     revision read (the working tree, unless a revision is given);
-  a paper or proof  `reviewed: YYYY-MM-DD` and `watch: <days>`; STALE past its watch.
+  anything else     (a paper, a proof, data such as official statistics, a register, a document) `reviewed:
+                    YYYY-MM-DD` and `watch: <days>`; STALE past its watch.
+Which record applies is read from the fields written, never from `source`.
 Stale evidence keeps its bound and stops counting: it reaches no place, measures nothing and fails nothing (the
 engine). Evidence that records neither is not judged ("no record"). A run record git cannot judge here because the
 history is not here (no repository, or a commit a shallow clone does not hold) is "not checkable", never an error. A

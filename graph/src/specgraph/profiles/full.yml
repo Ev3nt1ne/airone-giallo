@@ -25,7 +25,7 @@ meta:
       - {from: [assertion], to: [footing]}                    # requires: every premise must hold
       - {from: [goal], to: [goal]}                            # requires: a goal's sub-goals, all needed
       - {from: [assertion, evidence], to: [open]}             # awaits: a known gap (evidence awaiting an argument does not stand)
-      - {from: [evidence], to: [assumption.world]}            # requires: evidence's bridge, its system stands for its places
+      - {from: [evidence], to: [assumption.world, requirement, decision]}   # requires: a bridge, beyond its own places
     needs-one:
       - {from: [goal], to: [objective, goal]}                 # satisfies: a goal serves an objective, a sub-goal its goal
       - {from: [requirement, assumption.agent], to: [goal]}   # satisfies

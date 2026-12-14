@@ -168,7 +168,7 @@ class TestBounds:
         assert (lg.outcome("ARG-01", "Z2.BETA"), lg.knowledge("ARG-01", "Z2.BETA")) == ("holds", "measured")
         assert lg.outcome("ARG-01", "Z1.BETA") == "not argued yet"
         assert lg.why_not("ARG-01", "Z1.BETA") == [
-            "beyond its evidence here: EVD-01 does not reach this place, nor does an assumption it requires"]
+            "beyond its evidence here: EVD-01 does not reach this place, nor does a bridge it requires"]
 
     def test_the_bridge_carries_the_evidence_to_its_places(self):
         lg = logic(*self.graph(bridge_domain=("Z2.BETA", "Z3.*")))
@@ -226,7 +226,7 @@ class TestBounds:
         assert lg.outcome("ARG-01", "Z1.BETA") == "not argued yet"
         assert lg.why_not("ARG-01", "Z1.BETA") == [
             "beyond its evidence here: EVD-01 is stale, so it reaches no place until it is renewed or retired; "
-            "EVD-02 does not reach this place, nor does an assumption it requires"]
+            "EVD-02 does not reach this place, nor does a bridge it requires"]
 
     def test_stale_backing_carries_nothing_over_its_bridge(self):
         nodes, edges = self.graph(bridge_domain=("Z2.BETA", "Z3.*"))

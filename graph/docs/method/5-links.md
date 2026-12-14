@@ -23,6 +23,7 @@ on the reason it holds. *A reason kept as a comment cannot be read back by any t
 | Family | Verb | From | To | Read from the source | Read from the target | Effect on the target |
 |---|---|---|---|---|---|---|
 | needs all | `requires` | an assertion | a footing node; or a sub-goal, from its parent goal | X requires P | P is a premise of X | X holds only where every P holds |
+| needs all | `requires` | evidence | an assumption about the world, a requirement, or a decision | E requires B | B bridges E | E stands only where B holds, and reaches B's places as well as its own |
 | needs all | `awaits` | an assertion, or evidence | an open | X awaits O | O is a gap in X | missing an argument: X is at best not argued yet (evidence does not stand); missing evidence: X keeps its outcome and is not measured |
 | needs one | `satisfies` | see below | | S satisfies X | X is satisfied by S | X's base holds where one S holds |
 | bounds | `backs` | evidence | an assertion, not the objective | E backs X | X is backed by E | X holds only where E reaches, and is measured there; beyond, not argued yet; stale E keeps its bound and reaches no place |
@@ -80,6 +81,7 @@ Where a project has several places ([page 7](7-per-project.md)), the `bounds` fa
 about them. In the figure, a requirement is backed by a bench test. On its own the test reaches the bench, and the
 requirement is measured there and not argued yet in the field. Once the evidence also names the field on rock, and
 requires a given assumption that the bench stands for it there, its reach, and the requirement's, grows to that place.
-The sandy field is still beyond the evidence.
+The sandy field is still beyond the evidence. A field trial on sand would reach the sandy field with no bridge at all:
+it measured that place itself. *A bridge is needed only to carry a result beyond the places it was measured on.*
 
 Next: [writing one well](6-writing.md).

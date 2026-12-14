@@ -8,7 +8,7 @@ Rule index (the full text is in docs/spec-graph.md):
             L-3 an assumption argued from premises names them    L-6 fingerprint drift    L-7 no circular argument
             L-8 meta.orphan_ok entries    L-9 an assumption taken as given is dated and watched
             W0 a family joins the kinds its rows allow    W1 domains    W2 a premise covers its user's places
-            W4 a decision serves something    W6 evidence names its system and its bridge    W7 orphan_exempt kinds
+            W4 a decision serves something    W6 evidence measured on a stand-in has a bridge    W7 orphan_exempt kinds
             W10 kinds and attributes    W11 `where` resolves
             W13 a `contradicts` link counting nowhere, or evidence both backing and contradicting one node
             W14 an evidence record that cannot be read, or names a commit the repository does not hold or a path
@@ -214,17 +214,18 @@ def check_schema(meta, nodes, edges, byid, errors, warn):
         if n.get("kind") == "decision" and not any(v in ("satisfies", "defends") for v, _ in out_v.get(n["id"], [])):
             errors.append(f"W4 {n['id']} serves nothing: a decision says what it satisfies or defends")
 
-    # W6: evidence that backs or contradicts names the system that produced it and requires an assumption taken as
-    # given (its bridge) that this system stands for its places
+    # W6: evidence that backs or contradicts, and names a `system` (a stand-in it was measured on, not the places it
+    # reports on), requires a bridge covering its places: an assertion that says the system stands for them. Evidence
+    # that names no system measured its own places, and needs no bridge for them
     for n in live_nodes:
         nid = n["id"]
-        if n.get("kind") != "evidence" or not any(v in ("backs", "contradicts") for v, _ in out_v.get(nid, [])):
+        if n.get("kind") != "evidence" or not n.get("system") or \
+                not any(v in ("backs", "contradicts") for v, _ in out_v.get(nid, [])):
             continue
-        given = [to for v, to in out_v.get(nid, []) if v == "requires" and byid[to].get("support") == "given"]
-        ok = bool(n.get("system")) and any(nid not in dom or (to in dom and dom[nid] <= dom[to]) for to in given)
-        if not ok:
-            errors.append(f"W6 {nid} names no system, or no assumption taken as given that its system stands for "
-                          "its places")
+        bridges = [to for v, to in out_v.get(nid, []) if v == "requires" and byid[to].get("kind") in ASSERTIONS]
+        if not any(nid not in dom or (to in dom and dom[nid] <= dom[to]) for to in bridges):
+            errors.append(f"W6 {nid} was measured on {n['system']!r} and requires no bridge covering its places: an "
+                          "assertion that this system stands for them")
     return grid, dom, links
 
 

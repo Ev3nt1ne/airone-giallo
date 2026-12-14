@@ -47,6 +47,7 @@ which can be corrected without renaming anything.*
 | **premise** | a node that another `requires`: all of a node's premises must hold for it to hold |
 | **satisfier** | a node that `satisfies` another: one satisfier that holds is enough for the other's base |
 | **backing** | evidence that `backs` an assertion |
+| **bridge** | an assertion that evidence `requires`: it carries the evidence beyond the places it measured (§5.2) |
 | **attacker** | a threat that `obstructs` a node, or evidence that `contradicts` one |
 | **defender** | a footing assertion that `defends` a threat |
 | **gap** | an `open` node that an assertion `awaits` |
@@ -80,7 +81,7 @@ unreadable to the shared tools, and the graphs of two projects drift apart.*
 | | `decision` | a choice the project made | — |
 | footing, not ours | `assumption` | something we rely on and do not control | `about`, `settleable`, `support` (§4.3) |
 | change truth | `threat` | what an adversary or the world may do against what we want | — |
-| | `evidence` | something outside our reasoning that tells how things are | `source`, `system`, the record (§4.3) |
+| | `evidence` | something outside our reasoning that tells how things are | `source`, `system` if measured on a stand-in, the record (§4.3) |
 | gap marker | `open` | a known missing piece | `missing`, `home` (§4.3) |
 
 - **A technical means toward a target is a decision, never a requirement.** *It is wanted only for what it achieves,
@@ -88,12 +89,15 @@ unreadable to the shared tools, and the graphs of two projects drift apart.*
 - **An assumption is about an agent if someone can act to make it false, about the world if no one can.** *Only an
   agent's behaviour can be attacked by a threat or brought about by our decisions (incentives); the world is shown
   false by evidence alone.* An adversary is an agent.
+- **Evidence is any measurement or record**: a test, a run, a paper, a proof, data such as official statistics, a
+  register, a document. *What makes it evidence is that it tells how things are from outside our reasoning, not the
+  way it was taken; the way it was taken decides only how it goes stale (§5.3).*
 - **A test that ran is evidence; a test still to write is an `open`, `missing: evidence`.** *A planned test checks
   nothing yet, and counting it as a check reads a promise as a measurement.*
 - **Justifications and records are not nodes.** A decision's reason is its links, and its prose lives in the
   documents; a lesson, a milestone or a project risk is a document, which cites nodes by ID. *A node nothing can rest
-  on and that computes nothing is a second copy of the documents, edited once.* A milestone's or a gate's exit is an
-  assertion (§16).
+  on and that computes nothing is a second copy of the documents, edited once.* A gate's or a milestone's exit is
+  not a node either: its criteria stay in the plan, and the graph holds the claims they point to (§16).
 
 ### 4.2 What is computed
 
@@ -128,9 +132,9 @@ would be known once it held (`not argued yet, argued`). *The outcome says whethe
 | `about` | assumption | `agent` or `world` | it decides whether threats or only evidence can make the assumption false (§4.1) |
 | `settleable` | assumption | `falsifiable` (some evidence could settle it) or `trust` (nothing can) | an assumption nothing can settle is held on trust forever, and the reader should see which ones are |
 | `support` | assumption | `given`; `premises` (derived from what it requires); `satisfier` (brought about by decisions: `about: agent` only) | an assumption may be taken as given, derived, or brought about; the engine reads which |
-| `reviewed`, `watch` | assumption with `support: given`; evidence from a paper or a proof | a date `YYYY-MM-DD`; a number of days | what is taken as given decays silently, and a date makes the decay visible |
-| `source` | evidence | `test`, `run`, `paper`, `proof` | a run and a paper go stale in different ways |
-| `system` | evidence | what produced it | a figure measured on one system supports a claim about another only through an assumption that says so (§5.2) |
+| `reviewed`, `watch` | assumption with `support: given`; evidence not produced by the project's code (a paper, a proof, data, a record) | a date `YYYY-MM-DD`; a number of days | what is taken as given decays silently, and a date makes the decay visible |
+| `source` | evidence | free text: what kind of measurement or record it is (`test`, `run`, `paper`, `proof`, `data`, `record`, or another word) | the reader sees how it was taken; no tool reads the value, since how evidence goes stale is read from its record |
+| `system` | evidence measured on a stand-in, optional | the stand-in it was measured on (a test bench, a simulator, a model, a sample of another population), when that is not the places it reports on | a figure measured on a stand-in says something about the places only through a bridge that says so (§5.2, W6) |
 | `commit`, `paths` | evidence from a test or a run, optional | the commit it ran on (quoted); the paths of the code its result depends on | the engine can then tell when the code under a result changed |
 | `missing` | open | `argument` or `evidence` | a missing argument leaves its assertion unargued; missing evidence only leaves it unmeasured |
 | `home` | open, optional | the plan item that will answer it | a gap with no home is answered by nobody |
@@ -174,7 +178,7 @@ join are data, `meta.families`, which the profiles carry (W0).
 | Family | From | To | Verb | Read from the target | Effect on the target |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `needs-all` | an assertion | footing; or a goal, from its parent goal (sub-goals) | `requires` | it is a premise of the source | the source holds only where every premise holds |
-| `needs-all` | evidence | an assumption, `about: world`, `support: given` | `requires` | it bridges the evidence (§5.2) | the evidence stands only where it holds, and reaches where it holds |
+| `needs-all` | evidence | an assumption about the world, a requirement, or a decision | `requires` | it bridges the evidence (§5.2) | the evidence stands only where it holds, and reaches its places |
 | `needs-all` | an assertion | an open | `awaits` | it is a gap in the source | `missing: argument`: the source is at best not argued yet; `missing: evidence`: no effect on the outcome, the source is not measured |
 | `needs-all` | evidence | an open | `awaits` | it is a gap in the evidence | `missing: argument`: the evidence does not stand, so what it contradicts is at best not argued yet and what it backs is not measured by it; `missing: evidence`: no effect |
 | `needs-one` | a goal → an objective; a requirement, an assumption about an agent, or a sub-goal → a goal; a decision → a requirement; a decision → an assumption about an agent | | `satisfies` | it is satisfied by the source | the target's base holds where one satisfier holds |
@@ -209,14 +213,29 @@ join are data, `meta.families`, which the profiles carry (W0).
 - **`awaits` is `needs-all` aimed at an open**, kept as its own verb for reading; **`defends` is an attack on an
   attacker**, shown with its family so it is not read as support.
 
-### 5.2 Evidence's bridge and reach
+### 5.2 Evidence's reach and its bridges
 
-Evidence that bounds or attacks something names its `system` and `requires` an assumption about the world, taken as
-given, that this system stands for the places it reports on (W6). *A figure measured on one system says something
-about another only through an assumption that says so, which can then be dated, watched and attacked by evidence.*
+Evidence **measured** its own places, its domain (the one place `all` in a graph with no axes), and **reaches** them
+with nothing more: a test of the code on the places it ran on, the number of people alive taken from a government's
+statistics for the country they count, a register read for what it records. *Evidence used for what it measured needs
+nothing between it and the claim it bears on.*
 
-Evidence **reaches** its own places, and the places where its bridging assumption holds, within the link's own domain
-where the link has one. Only the evidence's own assumptions bridge. *An assumption the claim itself requires says
+Evidence is carried beyond the places it measured only by a **bridge**: an assertion it `requires` that says the
+result stands for other places too. A bridge may be an assumption about the world ("the bench's camera model
+degrades images as dust does"), a requirement or a decision ("our module is the only path to the store", which the
+graph checks through its satisfier and its own evidence). The evidence then reaches the bridge's places as well,
+within the link's own domain where the link has one. Every assertion evidence requires is a bridge, and the evidence
+stands only where its bridges hold, its own places included, so a bridge that fails takes the result with it (§5.3).
+*A figure measured on one place says something about another only through a statement that says so, which can then
+be dated, watched, argued and attacked by evidence.* A premise of the measurement alone ("the scale was calibrated")
+is written on the evidence's own places, so it carries the evidence nowhere further.
+
+Evidence **measured on a stand-in** (a test bench, a simulator, a model, a sample of another population) names it in
+`system`, and requires a bridge covering its places, which says the stand-in stands for them (W6). *A measurement of a
+stand-in read as a measurement of the places would carry one system to everything it reports on.* Evidence that names
+no system measured its places themselves, and W6 asks it for nothing.
+
+Only the evidence's own bridges count. *An assumption the claim itself requires says
 nothing about where the measurement was taken, and would carry one run to every place.* An assertion backed by
 evidence holds only where some backing that counts reaches; beyond, it is at best **not argued yet** (*beyond its
 evidence*), never failing for it, *since a new run or a new bridge would fill the gap.* Of the links from evidence,
@@ -311,12 +330,12 @@ longer be relied on, but withdrawing it is not a proof of the opposite.*
 | :--- | :--- | :--- | :--- | :--- |
 | objective | one of its goals | nothing: it is a root | nothing | its goals |
 | goal | one of: requirements, assumptions about agents, sub-goals; or, with none of those, all of its required sub-goals; all of: its premises (sub-goals included); its backing (validation: the right thing was built) | an objective, or a parent goal | nothing (§8) | satisfiers, premises, backing |
-| requirement | one of: decisions; all of: its premises; its backing (verification: it was built right) | a goal, or a requirement that requires it | threats, evidence | defenders, satisfiers, premises, backing, staleness |
+| requirement | one of: decisions; all of: its premises; its backing (verification: it was built right) | a goal, a requirement that requires it, or evidence it bridges | threats, evidence | defenders, satisfiers, premises, backing, staleness |
 | decision | chosen; all of: its premises, one at least (W12); its backing | what it satisfies or defends (W4) | evidence | premises, backing, staleness |
 | assumption about an agent | given (dated and watched, L-9), or one of: decisions (incentives); all of: its premises; its backing | what it is a premise, satisfier or defender of (L-8) | threats, evidence | defenders, satisfiers, backing, staleness, its watch |
 | assumption about the world | given (dated and watched, L-9), or all of: its premises (derived); its backing | what it is a premise, a bridge or a defender of (L-8) | evidence | premises, backing, staleness, its watch |
 | threat | no truth of its own; its defence stands on one of its defenders | it obstructs at least one requirement or assumption about an agent; each target needs all its threats defended | its defenders (`defends`) | its defenders |
-| evidence | its bridging assumption (W6); its record (W14) | it backs or contradicts at least one assertion, never the objective | nothing | changes to its paths, its watch |
+| evidence | its bridges, where it has any (one at least where it was measured on a stand-in, W6); its record (W14) | it backs or contradicts at least one assertion, never the objective | nothing | changes to its paths, its watch |
 | open | nothing | at least one assertion awaits it; its `home` names the plan item that will answer it | nothing | being answered |
 
 *A contract per kind turns a misplaced link into a visible mistake, which the diagnostics below name.*
@@ -465,9 +484,9 @@ gate.*
 | W2 | if X requires Y, Y's domain covers every place of the edge's domain | error | a premise must hold wherever the claim relies on it |
 | W4 | every decision satisfies or defends something | error | a choice with no purpose cannot be weighed when it is challenged |
 | W5 | an active assertion argued from its premises (an assumption with `support: premises`, or a goal argued from its sub-goals) that no live evidence backs or contradicts; asked where the profile has evidence, never of a `candidate` | warning | a claim reasoned to and never measured is where a wrong premise hides, and the count says how many there are |
-| W6 | evidence that backs or contradicts something names its `system` and requires a given assumption about the world that this system stands for its places | error | a figure measured on one system supports a claim about another only through an assumption that says so |
+| W6 | evidence that backs or contradicts something and names a `system`, a stand-in it was measured on, requires a bridge covering its places (§5.2); evidence that names no system measured its own places and is not asked | error | a figure measured on a stand-in supports a claim about the places only through a statement that says so |
 | W7 | `meta.orphan_exempt` names kinds only, and a kind leaves once its nodes are linked | error / warning | a temporary exemption that never shrinks becomes permanent |
-| W10 | every live node has a known kind; an attribute it carries has a known value (`about`, `settleable`, `support`, `satisfier` only with `about: agent`; `source`; `missing`); no node carries another kind's valued attribute: error. An attribute the engine reads and the node lacks (`support` on an assumption, `missing` on an open): error. On one count line: another attribute the kind requires and the node lacks (as after a conversion: `settleable`, `source`, an `about` that could not be guessed); a field the method does not know (§4.3, §4.5), or a free attribute (`reviewed`, `watch`, `system`, `commit`, `paths`, `home`) on a kind that does not carry it | error / count | the engine reads kind and attributes, and an unknown value is silently misread; a missing attribute is a question for a person, and a field no tool reads, often a misspelt attribute, is one too, not a broken file |
+| W10 | every live node has a known kind; an attribute it carries has a known value (`about`, `settleable`, `support`, `satisfier` only with `about: agent`; `missing`); no node carries another kind's valued attribute: error. An attribute the engine reads and the node lacks (`support` on an assumption, `missing` on an open): error. On one count line: another attribute the kind requires and the node lacks (as after a conversion: `settleable`, `source`, an `about` that could not be guessed); a field the method does not know (§4.3, §4.5), or a free attribute (`reviewed`, `watch`, `source`, `system`, `commit`, `paths`, `home`) on a kind that does not carry it | error / count | the engine reads kind and attributes, and an unknown value is silently misread; a missing attribute is a question for a person, and a field no tool reads, often a misspelt attribute, is one too, not a broken file |
 | W11 | every live node's `where` resolves (§13); a `where` naming no document is a warning | error / warning | a cross-reference to a section that does not exist is easy to write and cheap to catch |
 | W12 | a live decision requires nothing, unless excused in `meta.premise_ok: {ID: reason}` (an entry with no reason, or naming no node, or excusing nothing, is itself a warning) | warning | a choice with no stated premise rests on something nobody wrote |
 | W13 | a `contradicts` link counts on no place, or one piece of evidence both backs and contradicts one node | error | such a link reads as a finding while the engine computes nothing from it, or says two opposite things |
@@ -555,7 +574,7 @@ that drops what it cannot place silently loses the reasons the old file held.* E
 | `assumption` | `assumption`, `about: world`, its support kept |
 | `check` | `evidence`, `source: test` |
 | `question` | `open`, `missing: argument` |
-| `justification`, `record` | out of the graph, listed in the report for the documents; a record that required assertions is flagged as a candidate milestone assertion (§16) |
+| `justification`, `record` | out of the graph, listed in the report for the documents, each with the assertions it rested on, which the document that keeps it cites by ID (§16) |
 | `support` on any kind but an assumption | dropped: the kind fixes the base; a node whose old support differs from what its kind now fixes is listed, since its outcome may change; so is a goal that waited for a satisfier and requires sub-goals (version 2 argues it from them, so it may now hold), and a goal argued from premises whose links to sub-goals all carry their own domain (where none counts, version 2 asks it for a satisfier) |
 | status `superseded` | `retired` |
 | status `suspect` | dropped, the node listed |
@@ -583,10 +602,11 @@ The graph holds the design's dependencies: propositions whose change would make 
 A choice that nothing technical rests on (a name, a licence, how the work is organized) stays in the documents. *A
 node nothing rests on adds a line to keep true and argues nothing.*
 
-A **milestone's or a gate's exit** is an assertion: a goal or a requirement that its exit criteria hold, which
-requires each condition, and awaits an `open` for each condition not met yet. *Then the milestone has an outcome, and
-a change below it reaches it through the cascade.* Whether it is passed is still the owner's ruling; the outcome is
-what the ruling reads.
+**A gate's or a milestone's exit is not in the graph.** Its criteria belong to the timeline: they say when the work may
+move on, the plan keeps them, and whoever rules on the gate reads them there. The graph holds the claims those
+criteria point to, and the plan cites each by ID; whether it holds is `specgraph why ID`. *Nothing in the design rests
+on a gate, so as a node it would argue nothing the claims it cites do not, and it would put the plan's sequencing
+inside the argument.*
 
 A question, a leaning or an example is not a decision; a decision is recorded once it is made, at the strength it was
 made with, and its source is checked first. *A graph that records more than was decided gives false authority to what
@@ -667,3 +687,21 @@ migration: the nodes then say where they hold (W1).
   (§14). **History**: `actual` refuses a revision that does not resolve with a message and takes a date, `history`
   compares each step in version 2's terms, and §10 no longer says that `--as-of` reads the tools as they were then:
   it never did, and cannot, since the tool's code is not in the project's repository (§10).
+- 2026-12-14, SpecGraph 0.4.5: evidence is any measurement or record, a bridge is needed only to carry evidence beyond
+  what it measured, and a gate's exit leaves the graph. **`source` is free text** (§4.3): the closed list (`test`,
+  `run`, `paper`, `proof`) refused official statistics, a register or a document, and no tool read its value; how
+  evidence goes stale is read from its record. **`system` is optional** and names a stand-in (§4.3): evidence that
+  names none measured its own places. **W6** asks for a bridge only of evidence measured on a stand-in (§5.2, §12):
+  every piece of evidence had to require a given assumption about the world, even one used for exactly what it
+  measured. **A bridge may be an assumption about the world, a requirement or a decision**, given or argued (§5.1,
+  §5.2), and every assertion evidence requires is a bridge: a statement about the project's own code that carries a
+  result is something the project brings about, which the graph already checks, never something taken from the
+  world. A bridge that fails does what it did: the evidence does not stand there. **A gate's or a milestone's exit is
+  not a node** (§4.1, §16), and `convert` lists a record that rested on assertions with those assertions, no longer
+  as a candidate gate assertion (§15): gates are the timeline, and nothing in the design rests on them. *What breaks:*
+  a `source` outside the old list is no longer an error, and one on another kind is a light warning; an evidence's
+  missing `system` is no longer counted on W10's line; W6 no longer fires on evidence that names no system; an
+  existing graph's `meta.families` keeps its old row for evidence's `requires` until it is widened, so a requirement or
+  a decision as a bridge is refused there (W0) until then; evidence that required an assumption about the world argued
+  from its premises now reaches that assumption's places too, so what it backs may hold on more places; a graph that
+  holds a gate's exit as a goal or a requirement still lints, and the method no longer asks for one.

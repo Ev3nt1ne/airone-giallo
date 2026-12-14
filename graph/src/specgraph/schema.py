@@ -28,13 +28,16 @@ ENUMS = {
     "about": ("assumption", ("agent", "world")),
     "settleable": ("assumption", ("falsifiable", "trust")),
     "support": ("assumption", ("given", "premises", "satisfier")),
-    "source": ("evidence", ("test", "run", "paper", "proof")),
     "missing": ("open", ("argument", "evidence")),
 }
-# the free-valued attributes, each with the kinds that carry it
+# the free-valued attributes, each with the kinds that carry it. An evidence's `source` says what kind of measurement
+# or record it is (a test, a run, a paper, a proof, data, a register, a document): free text, since no tool reads its
+# value (how evidence goes stale is read from its record). Its `system` names the stand-in it was measured on, when
+# that is not the places it reports on; W6 then asks for a bridge
 CARRIED = {
     "reviewed": ("assumption", "evidence"),
     "watch": ("assumption", "evidence"),
+    "source": ("evidence",),
     "system": ("evidence",),
     "commit": ("evidence",),
     "paths": ("evidence",),
@@ -47,7 +50,7 @@ NODE_FIELDS = COMMON_FIELDS + tuple(ENUMS) + tuple(CARRIED)
 # what the method asks each kind to state; a missing one is a light warning (W10), a value outside ENUMS an error
 REQUIRED = {
     "assumption": ("about", "settleable", "support"),
-    "evidence": ("source", "system"),
+    "evidence": ("source",),
     "open": ("missing",),
 }
 

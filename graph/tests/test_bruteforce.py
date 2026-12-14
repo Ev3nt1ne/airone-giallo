@@ -6,7 +6,7 @@ intersection of every set of assertions the operator does not leave (Knaster and
 subset. With contradictions it alternates the two readings as the definition says (the well-founded reading): what
 holds is computed with every assertion blocked that the last possible set might contradict, what is possible with
 every one blocked that the last held set surely contradicts. Random graphs carry every kind but the objective, both
-kinds of open, evidence that backs and contradicts (some of it stale, some bridged by an assumption taken as given),
+kinds of open, evidence that backs and contradicts (some of it stale, some bridged by an assertion it requires),
 goals refined into required sub-goals, cycles, retired nodes, and domains and edge domains on a small grid with an
 interface axis and an ordered axis. Outcomes, threats' defence (on credit or not), evidence's standing and every
 assertion's knowledge are compared on every place.
@@ -72,7 +72,8 @@ def random_graph(rng, n_assertions):
         elif r < 0.82 and ev:
             e = {"from": rng.choice(ev), "family": "attacks", "to": rng.choice(a)}
         elif r < 0.9 and ev:
-            e = {"from": rng.choice(ev), "family": "needs-all", "to": rng.choice(given or a)}
+            e = {"from": rng.choice(ev), "family": "needs-all", "to": rng.choice(given if given and rng.random() < 0.5
+                                                                                  else a)}
         elif op:
             e = {"from": rng.choice(a + t + ev), "family": "needs-all", "to": rng.choice(op)}
         else:
@@ -144,7 +145,7 @@ def reference(grid, nodes, edges, stale, e, standing_only=False):
         if f in live and t in live:
             if v == "backs" and byid[t]["kind"] in ASSERTIONS:
                 backing.setdefault(t, []).append((f, own))
-            if v == "requires" and byid[f]["kind"] == "evidence" and byid[t].get("support") == "given":
+            if v == "requires" and byid[f]["kind"] == "evidence" and byid[t]["kind"] in ASSERTIONS:
                 bridge.setdefault(f, []).append(t)
 
     def reaches(x, own):

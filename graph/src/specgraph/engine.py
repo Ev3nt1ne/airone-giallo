@@ -10,8 +10,8 @@ On one place, an ASSERTION X holds when
     every threat against X is defended         (`obstructs`; a threat is defended where one defender, `defends`, holds)
     no evidence that stands contradicts X      (`contradicts`)
     X awaits no open that misses an argument   (`awaits`; an open that misses evidence moves no outcome)
-    the place is within its backing's reach    (`backs`, when X is backed: the evidence's own places and those of the
-                                               assumptions taken as given that it requires, its bridge)
+    the place is within its backing's reach    (`backs`, when X is backed: the evidence's own places, the places it
+                                               measured, and those of the assertions it requires, its bridges)
 An assertion that does not hold is NOT ARGUED YET when it would hold if every gap were filled: every open answered,
 every assertion still without a satisfier satisfied, every threat defended, every required node absent from the place
 held, every bound lifted; otherwise it FAILS. A threat never makes its target fail, and neither does a bound: only a
@@ -72,7 +72,7 @@ class Logic:
         self.live = {n["id"] for n in nodes if n.get("status", "active") not in GONE}
         self.stale = dict(stale or {})
         self.edges = []                      # (from, verb, to, domain it counts on, its own domain or None)
-        self.evidence_of, self.bridges = {}, {}   # assertion -> [(evidence, own domain)]; evidence -> [given assumption]
+        self.evidence_of, self.bridges = {}, {}   # assertion -> [(evidence, own domain)]; evidence -> [its bridges]
         satisfied, sub_goals = set(), set()
         for e in edges:
             v = edge_verb(byid, e)
@@ -92,7 +92,9 @@ class Logic:
             if a in self.live and b in self.live:
                 if v == "backs" and self.kind(a) == "evidence" and self.is_assertion(b):
                     self.evidence_of.setdefault(b, []).append((a, own))
-                elif v == "requires" and self.kind(a) == "evidence" and byid[b].get("support") == "given":
+                elif v == "requires" and self.kind(a) == "evidence" and self.is_assertion(b):
+                    # every assertion evidence requires is a bridge, whatever its kind or support: the evidence
+                    # stands only where it holds, and reaches its places
                     self.bridges.setdefault(a, []).append(b)
         # a goal that requires sub-goals and has no satisfier is argued from them (its base is true), on the places
         # where one of those links counts (`refined_at`)
@@ -184,7 +186,7 @@ class Logic:
         return con
 
     def reaches(self, x, e, own=None):
-        """Does evidence x reach e: x, or an assumption taken as given that x requires (its bridge), is present at e,
+        """Does evidence x reach e: x, or an assertion x requires (its bridge), is present at e,
         within the link's own domain where it has one. Staleness is read by `bounded`: stale evidence reaches no
         place."""
         if own is not None and not self.covers(own, e):
@@ -388,7 +390,7 @@ class Logic:
         if bound:
             out.append("beyond its evidence here: " + "; ".join(
                 f"{x} is stale, so it reaches no place until it is renewed or retired" if x in self.stale else
-                f"{x} does not reach this place, nor does an assumption it requires" for x in bound))
+                f"{x} does not reach this place, nor does a bridge it requires" for x in bound))
         if nid in waiting:
             qs = sorted(to for frm, to in self.at(e)[1].get("awaits", [])
                         if frm == nid and self.byid[to].get("missing") != "evidence")

@@ -62,7 +62,8 @@ lint's `--what-if` prints that cascade before anyone edits the design.
    chosen on nothing the reader can check.*
 5. **Aim each threat at a leaf**: a requirement or an assumption about an agent that nothing refines further. Then name
    its defenders.
-6. **Back what can be measured**, with evidence that names its system, its record and its bridge.
+6. **Back what can be measured**, with evidence that names its record, its places (what it measured), and, where it
+   is carried beyond them (always, when it was measured on a stand-in it names as its system), its bridge.
 7. **Mark each known hole with an open**, with the plan item that will answer it, rather than leaving a node
    unsupported.
 
@@ -74,12 +75,12 @@ What each kind stands on, what it serves, what can attack it, and what can chang
 |---|---|---|---|---|
 | objective | one of: its goals | nothing (a root) | nothing | its goals |
 | goal | one of: requirements, assumptions about agents, sub-goals; or, with no satisfier, all of its required sub-goals · all of: its premises · backing: evidence that it is the right thing (validation) | the objective, or a parent goal | nothing (see the diagnostics) | its satisfiers, premises, backing |
-| requirement | one of: decisions · all of: its premises · backing: evidence that it is built right (verification) | a goal | threats, evidence | its defenders, satisfiers, premises, backing, staleness |
+| requirement | one of: decisions · all of: its premises · backing: evidence that it is built right (verification) | a goal, or evidence it bridges | threats, evidence | its defenders, satisfiers, premises, backing, staleness |
 | decision | given (chosen) · all of: its premises, at least one · backing | what it satisfies or defends | evidence | its premises, backing, staleness |
 | assumption about an agent | given (dated, watched), or one of: decisions (incentives) · all of: its premises · backing | what it is a premise, satisfier or defender of: something must use it | threats, evidence | its defenders, satisfiers, backing, staleness, its watch |
-| assumption about the world | given (dated, watched), or all of: its premises (derived) · backing | what it is a premise or defender of: something must use it | evidence | its premises, backing, staleness, its watch |
+| assumption about the world | given (dated, watched), or all of: its premises (derived) · backing | what it is a premise, a bridge or a defender of: something must use it | evidence | its premises, backing, staleness, its watch |
 | threat | no truth of its own; its defence stands on one of its defenders | obstructs at least one requirement or assumption about an agent; each target needs all its threats defended | its defenders (`defends`) | its defenders |
-| evidence | its bridge assumption · its record | backs or contradicts at least one assertion, never the objective | nothing | changes to what it measured, its watch |
+| evidence | its bridges, if it is carried beyond the places it measured (one at least, if measured on a stand-in) · its record | backs or contradicts at least one assertion, never the objective | nothing | changes to what it measured, its watch |
 | open | nothing | awaited by at least one node · its home, a plan item | nothing | being answered |
 
 ## Diagnostics: a misplaced link is a modelling mistake

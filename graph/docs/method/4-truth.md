@@ -59,9 +59,9 @@ graph allows it, and shows such a defence apart, so that hope is never read as d
 
 ## Evidence: stands, does not stand, stale
 
-- **Stands**: on the places where everything it requires holds, which includes its bridge, the assumption that its
-  system stands for those places, and where it awaits no open that misses an argument.
-- **Does not stand**: where its bridge, or another of its premises, does not hold, or where it awaits such an open.
+- **Stands**: on the places where everything it requires holds (its bridges, the statements that carry it beyond the
+  places it measured, if it has any) and where it awaits no open that misses an argument.
+- **Does not stand**: where one of its bridges does not hold, or where it awaits such an open.
 - **Stale**: its record is out of date: its watch has passed, or what it measured has changed since it was taken.
 
 Where only its bridge reaches, evidence measures a place only if it stands on every place of its own. *A bridge

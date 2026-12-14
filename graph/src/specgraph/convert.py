@@ -8,8 +8,9 @@ fixed by the kind.
 
 Everything the method still has is carried over unchanged (IDs, statements, fingerprints, `where`, domains, `why`,
 the places and the project's values in `meta`). What is not, the report lists:
-  - the nodes that left the graph, for the documents; a record that rests on assertions is a candidate gate
-    assertion ("its conditions hold");
+  - the nodes that left the graph, for the documents, each with the assertions it rested on, which the document that
+    keeps it cites by ID (a gate's or a milestone's exit criteria stay in the plan; the graph holds only the claims
+    they point to);
   - where version 2 may compute another outcome on purpose: a goal, requirement or objective whose version 1 support
     was not `satisfier` (version 2 asks it for a satisfier, unless a goal is refined into required sub-goals, and
     then only where none of those links counts); a goal that waited for a satisfier and requires sub-goals (version
@@ -84,9 +85,8 @@ def convert(data):
             removed.add(nid)
             rests = sorted(e["to"] for e in edges1 if e.get("from") == nid and e.get("type") == "requires")
             line = f"{nid} ({k}): {n.get('statement', '')} [{n.get('where', '')}]"
-            if k == "record" and rests:
-                line += f" — rests on {', '.join(rests)}: a candidate gate assertion (a goal or requirement that " \
-                        "requires them)"
+            if rests:
+                line += f" — rested on {', '.join(rests)}: the document that keeps it cites them by ID"
             report["left the graph"].append(line)
             continue
         m = {key: v for key, v in n.items()}
@@ -160,7 +160,7 @@ def convert(data):
     world = [n["id"] for n in nodes if n.get("kind") == "assumption" and n.get("about") == "world"]
     if world:
         report["kinds"].insert(0, f"assumption -> assumption about the world: {len(world)} ({', '.join(world)})")
-    for attr, kind_ in (("settleable", "assumption"), ("source", "evidence"), ("system", "evidence")):
+    for attr, kind_ in (("settleable", "assumption"), ("source", "evidence")):
         missing = [n["id"] for n in nodes if n.get("kind") == kind_ and attr not in n]
         if missing:
             report["attributes to state"].append(f"`{attr}` on {len(missing)} {kind_}(s): {', '.join(missing)}")

@@ -51,12 +51,13 @@ has to fill. A threat never makes its target fail; only evidence can.
 
 ![Evidence: it backs an assertion where it reaches, through its bridge, or cracks one it contradicts](figures/chandelier-3-evidence.svg)
 
-**Evidence** is something outside our reasoning that tells how things are: a test, a run, a paper, a proof. It acts in
-two ways, and never as a premise or a satisfier.
+**Evidence** is something outside our reasoning that tells how things are: any measurement or record, such as a test,
+a run, a paper, a proof, or published data. It acts in two ways, and never as a premise or a satisfier.
 
 - It **backs** an assertion: the bench test backs the decision to stop. The decision is now *measured*, but only where
-  the evidence reaches. A bench is not the field, so the test needs a **bridge**: a given assumption about the world
-  that the bench stands for the places the evidence speaks of. The evidence stands only where its bridge holds.
+  the evidence reaches. A bench is not the field, so the test needs a **bridge**: a statement, here a given
+  assumption about the world, that the bench stands for the places the evidence speaks of. The evidence stands only
+  where its bridge holds. A field trial would have measured the field itself, and would need no bridge there.
 - It **contradicts** an assertion: a field run in which the camera missed an edge at low sun is a crack from the
   ceiling into the camera assumption, which now **fails**. The decision that required it fails with it, and so does
   everything that rested only on that decision.

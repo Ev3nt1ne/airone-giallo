@@ -47,13 +47,13 @@ class TestKinds:
                        "DEC-a": {"kind": "decision"},
                        "EVD-01": {"kind": "evidence"}}
         assert "ASM-02: an assumption argued from a satisfier is about an agent" in lines(report, "kinds")
-        # never guessed: settleable, an evidence's source, a check's system
+        # never guessed: settleable, an evidence's source; a system is optional, and never asked
         said = lines(report, "attributes to state")
         assert "`settleable` on 3 assumption(s): EXP-01, ASM-01, ASM-02" in said
         assert "`source` on 1 evidence(s): EVD-01" in said
-        assert "`system` on 1 evidence(s): CHK-01" in said
+        assert "`system`" not in said
 
-    def test_justifications_and_records_leave_the_graph_and_a_record_resting_on_assertions_is_a_gate(self):
+    def test_justifications_and_records_leave_the_graph_with_what_they_rested_on(self):
         nodes = [n1("REQ-01", "requirement", "satisfier"), n1("JUS-01", "justification"), n1("REC-01", "record"),
                  n1("DEC-a", "decision", "chosen")]
         edges = [e1("REC-01", "requires", "REQ-01"), e1("DEC-a", "satisfies", "REQ-01")]
@@ -62,7 +62,8 @@ class TestKinds:
         assert [e["from"] for e in data["edges"]] == ["DEC-a"]
         left = lines(report, "left the graph")
         assert "JUS-01 (justification): statement of JUS-01" in left
-        assert "REC-01 (record): statement of REC-01 [spec.md §1] — rests on REQ-01: a candidate gate assertion" in left
+        assert "REC-01 (record): statement of REC-01 [spec.md §1] — rested on REQ-01: the document that keeps it " \
+               "cites them by ID" in left
 
 
 class TestLinks:

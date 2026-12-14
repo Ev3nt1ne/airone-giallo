@@ -7,6 +7,7 @@ import subprocess
 
 import pytest
 
+import helpers
 from specgraph import cli
 from helpers import call, edge, graph, node
 
@@ -290,6 +291,197 @@ class TestChangeMarked:
         code, out = call(["draw", "REQ-01", "--graph", str(rover / "graph.yml"), "--batch", str(rover / "edge.yml"),
                           "--as-of", "HEAD"])
         assert code == 2 and "does not combine with --as-of" in out
+
+
+# ---------- fewest crossings, readable when opened: the SVG SpecGraph lays out, and Mermaid's declaration order ----
+# four decisions, each satisfying one requirement, declared so that the IDs' order crosses every pair of links
+CROSSED_NODES = [node(i, ["all"]) for i in ("REQ-01", "REQ-02", "REQ-03", "REQ-04", "DEC-a", "DEC-b", "DEC-c",
+                                            "DEC-d", "ASM-01", "ASM-02")]
+CROSSED = [edge("DEC-a", "satisfies", "REQ-04"), edge("DEC-b", "satisfies", "REQ-03"),
+           edge("DEC-c", "satisfies", "REQ-02"), edge("DEC-d", "satisfies", "REQ-01"),
+           edge("DEC-a", "requires", "ASM-02"), edge("DEC-d", "requires", "ASM-01")]
+# three decisions each satisfying each of three requirements: nine crossings whatever the order
+K33 = [edge(d, "satisfies", r) for d in ("DEC-a", "DEC-b", "DEC-c") for r in ("REQ-01", "REQ-02", "REQ-03")]
+
+
+def declared_crossings(pic):
+    """The crossings of the Mermaid diagram's links, the nodes on each row in the order the diagram declares them."""
+    from specgraph import layout
+    row = {"assumption": 0, "decision": 1, "requirement": 2}
+    kind = {i: n["lines"][0].split(" · ")[1].split(",")[0] for i, n in pic["nodes"].items()}
+    order = [[i for i in pic["nodes"] if row[kind[i]] == r] for r in range(3)]
+    return layout.crossings(order, [(a, b) for a, _, _, b in pic["edges"]])
+
+
+def parse_svg(out):
+    """The SVG's root, its cards {ID: element} and its links [element], after checking it is well formed."""
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(out)
+    ns = "{http://www.w3.org/2000/svg}"
+    cards = {g.get("data-id"): g for g in root.iter(ns + "g") if g.get("data-id")}
+    links = [p for p in root.iter(ns + "path") if p.get("data-edge")]
+    return root, cards, links
+
+
+def drawn_crossings(links):
+    """Where the SVG's links cross, measured on their own curves."""
+    return helpers.drawn_crossings([p.get("d") for p in links])
+
+
+class TestFewestCrossings:
+    def test_mermaid_declares_its_nodes_in_an_order_with_no_crossing(self):
+        pic = parse_mermaid(graph(CROSSED_NODES, CROSSED, "draw", "REQ-01", "REQ-02", "REQ-03", "REQ-04",
+                                  "--depth", "2"))
+        assert len(pic["edges"]) == 6 and declared_crossings(pic) == 0
+
+    def test_mermaid_keeps_its_own_size_so_a_wide_diagram_scrolls(self, rover):
+        init = draw(rover, "REQ-01").split("\n")[1]
+        assert '"flowchart": {"useMaxWidth": false}' in init
+
+    def test_the_svg_cuts_every_crossing_it_can(self):
+        out = graph(CROSSED_NODES, CROSSED, "draw", "REQ-01", "REQ-02", "REQ-03", "REQ-04", "--depth", "2", "--svg")
+        root, cards, links = parse_svg(out)
+        assert set(cards) == {n["id"] for n in CROSSED_NODES} and len(links) == len(CROSSED)
+        assert root.get("data-crossings") == "0" and drawn_crossings(links) == 0
+
+    def test_the_measure_finds_a_crossing_on_a_point_both_curves_pass(self):
+        # two curves crossing where each has a sample point: the helper that checks the count must not miss it
+        assert helpers.drawn_crossings(["M0,0 L10,10 L20,20", "M0,20 L10,10 L20,0"]) == 1
+        assert helpers.drawn_crossings(["M0,0 L10,10 L20,20", "M0,20 L6,14 L20,0"]) == 1     # on one curve's point
+
+    def test_a_control_character_in_a_statement_leaves_the_svg_well_formed(self):
+        nodes = [dict(n, statement="a bell \x07 rings") if n["id"] == "DEC-a" else n for n in CROSSED_NODES]
+        _, cards, _ = parse_svg(graph(nodes, CROSSED, "draw", "REQ-04", "--svg"))
+        assert "a bell  rings" in "".join(cards["DEC-a"].itertext())
+
+    def test_its_count_is_the_crossings_drawn(self, rover):
+        out = graph([node(i, ["all"]) for i in ("REQ-01", "REQ-02", "REQ-03", "DEC-a", "DEC-b", "DEC-c")], K33,
+                    "draw", "REQ-01", "--svg")
+        root, _, links = parse_svg(out)
+        assert root.get("data-crossings") == "9" and drawn_crossings(links) == 9
+        # a picture whose links run over several rows, a batch's marks included
+        root, _, links = parse_svg(draw(rover, "REQ-01", "--svg", "--batch", str(rover / "edge.yml")))
+        assert drawn_crossings(links) == int(root.get("data-crossings"))
+
+    def test_its_text_is_readable_at_the_size_it_declares(self, rover):
+        root, cards, _ = parse_svg(draw(rover, "REQ-01", "--svg", "--batch", str(rover / "edge.yml")))
+        w, h = root.get("width"), root.get("height")
+        assert root.get("viewBox") == f"0 0 {w} {h}"           # drawn one unit to one pixel, never fitted
+        ns = "{http://www.w3.org/2000/svg}"
+        parent = {c: p for p in root.iter() for c in p}
+        texts = [t for t in root.iter(ns + "text")]
+        for t in texts:
+            up, scaled = parent.get(t), False
+            while up is not None:
+                scaled |= "scale" in (up.get("transform") or "")
+                if up.get("class") == "icon":
+                    break
+                up = parent.get(up)
+            if up is None:                                      # a label, not a kind's icon
+                assert not scaled and float(t.get("font-size")) >= 12, ET_text(t)
+        labels = [t for t in texts if t.get("font-style") == "italic"]
+        assert labels and all((t.text or "").strip() for t in labels)  # every link reads by its words
+
+    def test_the_svg_carries_the_marks_the_mermaid_does(self, rover):
+        out = draw(rover, "REQ-01", "--depth", "3", "--svg", "--batch", str(rover / "edge.yml"))
+        _, cards, links = parse_svg(out)
+        mermaid_pic = parse_mermaid(draw(rover, "REQ-01", "--depth", "3", "--batch", str(rover / "edge.yml")))
+        assert set(cards) == set(mermaid_pic["nodes"])
+        assert sorted(tuple(p.get("data-edge").split("|")) for p in links) == \
+            sorted((a, b) for a, _, _, b in mermaid_pic["edges"])
+        for nid in ("ASM-02", "DEC-edge-margin", "ATK-02"):
+            assert "NEW" in "".join(cards[nid].itertext())
+            assert cards[nid].find("{http://www.w3.org/2000/svg}rect").get("stroke") == "#e8590c"
+        assert out.rstrip().endswith("</svg>") and "Top to bottom" in out
+
+    def test_svg_and_dot_are_one_choice(self, rover):
+        code, out = call(["draw", "REQ-01", "--svg", "--dot", "--graph", str(rover / "graph.yml")])
+        assert code == 2 and "not allowed with" in out
+
+    def test_a_self_link_is_drawn_as_a_loop_beside_its_card(self):
+        # the lint reads a node resting on itself as a circular argument: the picture shows it, as Mermaid does
+        links = CROSSED + [edge("DEC-b", "requires", "DEC-b")]
+        args = ("draw", "REQ-01", "REQ-02", "REQ-03", "REQ-04", "--depth", "2")
+        root, cards, paths = parse_svg(graph(CROSSED_NODES, links, *args, "--svg"))
+        mermaid_pic = parse_mermaid(graph(CROSSED_NODES, links, *args))
+        assert sorted(p.get("data-edge") for p in paths) == sorted(f"{a}|{b}" for a, _, _, b in mermaid_pic["edges"])
+        loop = next(p for p in paths if p.get("data-edge") == "DEC-b|DEC-b")
+        assert drawn_crossings(paths) == int(root.get("data-crossings")) == 0
+        # beside its own card, its words beyond it, on room kept for them: no other card under either
+        box = {i: card_box(g) for i, g in cards.items()}
+        pts = helpers.path_points(loop.get("d"))
+        x0, y0, x1, y1 = box["DEC-b"]
+        assert min(x for x, _ in pts) >= x1 - 1 and all(y0 <= y <= y1 for _, y in pts)
+        words = [t for t in root.iter("{http://www.w3.org/2000/svg}text") if t.get("font-style") == "italic"]
+        assert len(words) == len(paths)                         # the loop reads by its words too
+        said = next(t for t in words if t.text == "premise of" and float(t.get("x")) > x1)
+        # the words' end at no less than half an em a character, the narrowest a 12 px face sets them
+        lx0, lx1 = min(x for x, _ in pts), float(said.get("x")) + 0.5 * float(said.get("font-size")) * len(said.text)
+        assert not any(b[0] < lx1 and lx0 < b[2] and b[1] < y1 and y0 < b[3] for i, b in box.items() if i != "DEC-b")
+
+    def test_the_same_graph_lays_out_the_same_whatever_the_order_of_its_links(self):
+        import random
+        rnd = random.Random(0)          # a graph whose layout, without a canonical order, moved with its links' order
+        nodes = [node(f"{p}-{i:02d}", ["all"]) for p, n in (("REQ", 7), ("DEC", 8), ("ASM", 5), ("ATK", 4))
+                 for i in range(1, n + 1)]
+        ids = lambda p: [n["id"] for n in nodes if n["id"].startswith(p)]
+        links = {(d, "satisfies", r) for d in ids("DEC") for r in rnd.sample(ids("REQ"), 2)}
+        links |= {(d, "requires", a) for d in ids("DEC") for a in rnd.sample(ids("ASM"), 1)}
+        links |= {(t, "obstructs", r) for t in ids("ATK") for r in rnd.sample(ids("REQ"), 2)}
+        links |= {(d, "defends", t) for t in ids("ATK") for d in rnd.sample(ids("DEC"), 1)}
+        links = [edge(*x) for x in sorted(links)]
+        args = ("draw", "REQ-01", "REQ-04", "--depth", "3")
+
+        def laid_out(out):
+            root, cards, _ = parse_svg(out)
+            return root.get("data-crossings"), {i: card_box(g) for i, g in cards.items()}
+
+        first = graph(nodes, links, *args, "--svg")
+        for again in (links[::-1], rnd.sample(links, len(links))):
+            out = graph(nodes, again, *args, "--svg")
+            assert laid_out(out) == laid_out(first)            # the same count, every card in the same place
+            assert out == first
+            assert graph(nodes, again, *args) == graph(nodes, links, *args)     # the Mermaid's declared order too
+
+
+def card_box(g):
+    """A card's box (x0, y0, x1, y1) in the SVG, from its translate and its rect."""
+    x, y = map(float, re.match(r"translate\(([-\d.]+),([-\d.]+)\)", g.get("transform")).groups())
+    rect = g.find("{http://www.w3.org/2000/svg}rect")
+    return x, y, x + float(rect.get("width")), y + float(rect.get("height"))
+
+
+@pytest.fixture
+def rover_repo(rover):
+    """The rover's folder as a git repository, its graph committed once."""
+    for args in (("init", "-q"), ("config", "user.email", "t@example.invalid"), ("config", "user.name", "t"),
+                 ("add", "-A"), ("commit", "-q", "-m", "one")):
+        subprocess.run(["git", "-C", str(rover), *args], check=True, capture_output=True)
+    return rover
+
+
+class TestAsOf:
+    @pytest.mark.parametrize("fmt", ["--svg", "--dot", "--bare"])
+    def test_a_picture_another_program_reads_holds_nothing_else_on_stdout(self, rover_repo, fmt):
+        code, out, err = helpers.call_streams(["draw", "REQ-01", fmt, "--as-of", "HEAD",
+                                               "--graph", str(rover_repo / "graph.yml")])
+        assert code == 0, err
+        assert err.startswith("as of ")                         # the header is still said, beside the picture
+        if fmt == "--svg":
+            assert parse_svg(out)[0].tag == "{http://www.w3.org/2000/svg}svg"
+        elif fmt == "--dot":
+            parse_dot(out)
+        else:
+            assert out.startswith("%%{init: ")
+
+    def test_the_fenced_mermaid_keeps_its_header_above_it(self, rover_repo):
+        code, out, err = helpers.call_streams(["draw", "REQ-01", "--as-of", "HEAD",
+                                               "--graph", str(rover_repo / "graph.yml")])
+        assert code == 0 and out.startswith("as of ") and "\n```mermaid\n" in out and not err
+
+
+def ET_text(t):
+    return f"{t.get('font-size')}px: {''.join(t.itertext())!r}"
 
 
 # ---------- the real parsers, where installed (never installed by the tests) ----------

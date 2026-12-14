@@ -80,7 +80,11 @@ def parser():
                        "with --batch, after a batch, its changes marked")
     p.add_argument("ids", nargs="+", metavar="ID")
     p.add_argument("--depth", type=int, default=2, help="how many links out from the nodes (default: 2)")
-    p.add_argument("--dot", action="store_true", help="Graphviz's DOT instead of Mermaid")
+    fmt = p.add_mutually_exclusive_group()
+    fmt.add_argument("--dot", action="store_true", help="Graphviz's DOT instead of Mermaid")
+    fmt.add_argument("--svg", action="store_true",
+                     help="an SVG SpecGraph lays out itself instead of Mermaid: fewest crossing links, its text "
+                          "readable at the size it declares (a wide picture scrolls); write it to a .svg file")
     p.add_argument("--bare", action="store_true",
                    help="the Mermaid diagram alone, its legend as a comment (default: a fenced block, the legend under it)")
     p.add_argument("--batch", metavar="FILE", help="draw the graph after this batch, what it adds, changes or "
@@ -250,7 +254,9 @@ def cmd_read(a):
         except (history.GitUnavailable, ValueError) as ex:
             print(f"--as-of: {ex}", file=sys.stderr)
             return 2
-        print(header)
+        # a picture another program reads (SVG, DOT, the bare Mermaid) holds nothing else: its header goes beside it
+        machine = a.cmd == "draw" and (a.svg or a.dot or a.bare)
+        print(header, file=sys.stderr if machine else sys.stdout)
     else:
         try:
             data = read_graph_file(a.graph)
@@ -286,7 +292,7 @@ def cmd_read(a):
             change = view.Change(data, logic, after, logic_after)
             data, logic = after, logic_after
         return view.run("draw", a.ids, data, name, logic, depth=a.depth, dot=a.dot, change=change,
-                        fenced=not a.bare)
+                        fenced=not a.bare, as_svg=a.svg)
     return view.run(a.cmd, [a.id], data, name, logic)
 
 

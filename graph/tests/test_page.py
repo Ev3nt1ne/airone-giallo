@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from helpers import AXES, META, call, edge, node, write
+from helpers import AXES, META, call, drawn_crossings, edge, node, write
 from specgraph import page
 from specgraph.engine import read_as_logic
 from specgraph.graph_file import read_graph_file
@@ -435,6 +435,92 @@ class TestTheLayout:
         assert lay_out(tmp_path, nodes, links)["length"] < 0.8 * unordered
 
 
+# ---------- the card views' layout: layered, its crossings counted and cut, run alone in node ----------
+CARD_DRIVER = r"""
+const T = JSON.parse(require("fs").readFileSync(process.argv[2], "utf8"));
+console.log(JSON.stringify(T.map(c => {
+  if (c.op === "crossings") return crossings(c.order, c.pieces);
+  if (c.op === "order") { const r = orderLayers(c.order, c.pieces); return [r.order, r.crossings, crossings(r.order, c.pieces)]; }
+  if (c.op === "split") { const rank = new Map(Object.entries(c.rank)); const r = splitLinks(rank, c.links); return [r.chains.map(ch => ch.map(k => isWaypoint(k) ? "~" : k)), r.pieces.length]; }
+  if (c.op === "sub") { const r = subColumns(c.groups, c.links); return [r.cols, Object.fromEntries(r.rank)]; }
+  if (c.op === "place") return Object.fromEntries(placeAlong(c.order, c.pieces, k => c.size[k], c.gap));
+  if (c.op === "cards") { const r = cardLayers(c.groups, c.links, e => [e.from, e.to]); return [r.order, r.crossings, r.loops]; }
+})));
+"""
+
+
+def cards(tmp_path, *cases):
+    """The template's card-view layout functions run on each case {op, …}; their results in order."""
+    (tmp_path / "cases.json").write_text(json.dumps(list(cases)))
+    js = tmp_path / "cards.js"
+    js.write_text(layout_block() + CARD_DRIVER)
+    r = subprocess.run([NODE, str(js), str(tmp_path / "cases.json")], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+@needs_node
+class TestTheCardLayout:
+    def test_crossings_on_hand_made_drawings_as_draw_counts_them(self, tmp_path):
+        import random
+        from specgraph import layout
+        cases = [([["a", "b"], ["c", "d"]], [["a", "d"], ["b", "c"]]), ([["a", "b"], ["c"]], [["a", "c"], ["b", "c"]]),
+                 ([["a", "b", "c"], ["x", "y", "z"]], [[u, v] for u in "abc" for v in "xyz"])]
+        rnd = random.Random(4)
+        for _ in range(30):                         # random drawings: the page and `draw` count alike
+            layers = [[f"{j}.{i}" for i in range(rnd.randint(1, 5))] for j in range(4)]
+            cases.append((layers, [list(p) for p in {(rnd.choice(layers[j]), rnd.choice(layers[j + 1]))
+                                                     for j in range(3) for _ in range(5)}]))
+        got = cards(tmp_path, *({"op": "crossings", "order": o, "pieces": p} for o, p in cases))
+        assert got[:3] == [1, 0, 9]
+        assert got == [layout.crossings(o, [tuple(x) for x in p]) for o, p in cases]
+
+    def test_the_order_removes_every_crossing_of_a_planted_drawing(self, tmp_path):
+        from test_layout import planted
+        shuffled, pieces = planted()
+        order, n, again = cards(tmp_path, {"op": "order", "order": shuffled, "pieces": pieces})[0]
+        assert n == again == 0 and [sorted(x) for x in order] == [sorted(x) for x in shuffled]
+
+    def test_a_link_that_skips_a_column_passes_it_at_a_waypoint(self, tmp_path):
+        chains, n = cards(tmp_path, {"op": "split", "rank": {"a": 0, "b": 3, "c": 1}, "links": [["b", "a"], ["c", "b"]]})[0]
+        assert chains == [["a", "~", "~", "b"], ["c", "~", "b"]] and n == 3 + 2
+
+    def test_a_column_whose_nodes_link_to_each_other_is_split_so_no_link_runs_inside_one(self, tmp_path):
+        groups = [{"k": "requirement", "ids": ["R1", "R2", "R3", "R4"]}, {"k": "decision", "ids": ["D1"]}]
+        links = [["R1", "R2"], ["R2", "R3"], ["R3", "R1"], ["R4", "D1"]]   # a cycle, broken; R4 linked only rightward
+        cols, rank = cards(tmp_path, {"op": "sub", "groups": groups, "links": links})[0]
+        assert [c["k"] for c in cols] == ["requirement"] * 3 + ["decision"]
+        assert all(rank[a] != rank[b] for a, b in links)
+        assert rank["R4"] == 2 and rank["D1"] == 3                     # beside the decision it links to
+        assert sorted(i for c in cols for i in c["ids"]) == ["D1", "R1", "R2", "R3", "R4"]
+
+    def test_positions_keep_the_order_and_the_gap(self, tmp_path):
+        order, size = [["a", "b"], ["c"], ["d", "e"]], {"a": 80, "b": 80, "c": 80, "d": 16, "e": 80}
+        at = cards(tmp_path, {"op": "place", "order": order, "pieces": [["a", "c"], ["c", "e"]], "size": size,
+                              "gap": 14})[0]
+        for layer in order:
+            for u, v in zip(layer, layer[1:]):
+                assert at[v] - at[u] >= (size[u] + size[v]) / 2 + 14 - 1e-6
+        assert min(at[k] - size[k] / 2 for k in at) == pytest.approx(0)
+
+    def test_the_same_graph_lays_out_the_same_whatever_the_order_of_its_links(self, tmp_path):
+        import random
+        rnd = random.Random(6)
+        cases = []
+        for _ in range(40):                         # random drawings of four kinds, each listed in three orders
+            groups = [{"k": k, "ids": [f"{k}{i}" for i in range(1, rnd.randint(2, 6))]} for k in "RTDA"]
+            links = sorted({(rnd.choice(groups[j]["ids"]), rnd.choice(groups[j + d]["ids"]))
+                            for j in range(3) for d in (1, 2) if j + d < 4 for _ in range(4)})
+            links = [{"from": a, "to": b, "family": "f", "verb": "v"} for a, b in links]
+            links.append({"from": "R1", "to": "R1", "family": "f", "verb": "v"})       # a self-link: a loop, apart
+            for again in (links, links[::-1], rnd.sample(links, len(links))):
+                cases.append({"op": "cards", "groups": groups, "links": again})
+        got = cards(tmp_path, *cases)
+        for i in range(0, len(got), 3):
+            assert got[i] == got[i + 1] == got[i + 2]
+        assert all(r[2] == [{"from": "R1", "to": "R1", "family": "f", "verb": "v"}] for r in got)
+
+
 # ---------- the page in a headless browser: which layout each view draws ----------
 def chrome():
     """A Chromium or Chrome to run the page in, or None."""
@@ -500,6 +586,121 @@ class TestTheViews:
         assert layout == "focus"
         # what it rests on to its left, what rests on it to its right: always side by side
         assert boxes["DEC-daylight"][0] < boxes["REQ-01"][0] < boxes["GOAL-01"][0]
+
+
+@pytest.fixture(scope="module")
+def mid_page(tmp_path_factory):
+    """A page of the generated graph, about 150 nodes in the method's shape, and its best-linked requirement."""
+    tmp = tmp_path_factory.mktemp("mid")
+    nodes, links = generated(150, seed=11)
+    prefix = {"objective": "OBJ", "goal": "GOAL", "requirement": "REQ", "threat": "ATK", "decision": "DEC",
+              "assumption": "ASM", "evidence": "EVD", "open": "OPEN"}
+    rename = {i: f"{prefix[k]}-{i.split('-')[1]}" for i, k in nodes.items()}
+    verb = {("decision", "assumption"): "requires", ("threat", "requirement"): "obstructs",
+            ("decision", "threat"): "defends", ("requirement", "open"): "awaits"}
+    edges = [edge(rename[a], "backs" if nodes[a] == "evidence" else verb.get((nodes[a], nodes[b]), "satisfies"),
+                  rename[b]) for a, b in links]
+    model, _, _ = built(tmp, [node(rename[i]) for i in nodes], edges, meta=dict(META, axes=[]))
+    out = tmp / "page.html"
+    out.write_text(page.render(model), encoding="utf-8")
+    degree = {}
+    for a, b in links:
+        for x in (a, b):
+            degree[rename[x]] = degree.get(rename[x], 0) + 1
+    best = max((i for i in degree if i.startswith("REQ")), key=lambda i: (degree[i], i))
+    return out, best
+
+
+# run in the page once its view is drawn: every text of the view (a kind's icon aside) at the size the browser draws
+# it, its computed font size times the scale the screen applies, whether the size was set inline or by the stylesheet
+SIZE_PROBE = """<script>
+setTimeout(() => {
+  const out = [];
+  for (const t of document.querySelectorAll("svg[data-layout] text")) {
+    if (t.closest(".icon")) continue;
+    const m = t.getScreenCTM();
+    out.push([parseFloat(getComputedStyle(t).fontSize) * Math.hypot(m.a, m.b), t.getAttribute("class") || "",
+              t.textContent.slice(0, 24)]);
+  }
+  const pre = document.createElement("pre"); pre.id = "text-sizes"; pre.textContent = JSON.stringify(out);
+  document.body.appendChild(pre);
+}, 1000);
+</script>
+"""
+
+
+@pytest.mark.skipif(CHROME is None, reason="no Chromium or Chrome: the page is not run")
+class TestTheCardViews:
+    def drawn(self, path, hash_):
+        probed = path.with_name("probed-" + path.name)
+        probed.write_text(path.read_text(encoding="utf-8").replace("</body>", SIZE_PROBE + "</body>"), encoding="utf-8")
+        r = subprocess.run([CHROME, "--headless=new", "--no-sandbox", "--disable-gpu", "--window-size=1400,900",
+                            "--virtual-time-budget=5000", "--dump-dom", f"file://{probed}{hash_}"],
+                           capture_output=True, text=True, timeout=90)
+        assert r.returncode == 0, r.stderr
+        svg = re.search(r'<svg data-layout="(\w+)"([^>]*)><g transform="translate\([-\d.e]+,[-\d.e]+\) '
+                        r'scale\(([\d.e]+)\)">(.*?)</svg>', r.stdout, re.S)
+        assert svg, "the view drew no layout"
+        count = re.search(r'data-crossings="(\d+)"', svg.group(2))
+        paths = re.findall(r'<path d="([^"]+)" data-edge="([^"]+)"', svg.group(4))
+        sizes = re.search(r'<pre id="text-sizes">(.*?)</pre>', r.stdout, re.S)
+        assert sizes, "the probe measured nothing"
+        import html
+        self.cards_at = {m.group(3): (float(m.group(1)), float(m.group(2))) for m in re.finditer(
+            r'<g transform="translate\(([-\d.e]+),([-\d.e]+)\)" data-id="([^"]+)"', svg.group(4))}
+        return svg.group(1), int(count.group(1)), float(svg.group(3)), paths, json.loads(html.unescape(sizes.group(1)))
+
+    @pytest.mark.parametrize("view", ["", "&view=focus", "&depth=2", "&view=focus&depth=2"])
+    def test_a_card_view_counts_the_crossings_it_draws_and_opens_at_its_own_size(self, mid_page, view):
+        path, sel = mid_page
+        layout, count, scale, paths, sizes = self.drawn(path, f"#sel={sel}{view}")
+        assert layout == ("focus" if "focus" in view else "neighbourhood")
+        assert len(paths) > 5
+        assert drawn_crossings([d for d, _ in paths]) == count
+        assert scale >= 1                                       # never shrunk below its own size
+        # every label drawn at a readable size, the card IDs, the links' verbs and the pills included
+        assert {"cid", "lbl", "pilltext"} <= {c for _, c, _ in sizes}
+        small = [s for s in sizes if s[0] < 11.5]
+        assert not small, small[:5]
+
+    def test_its_order_cuts_crossings(self, mid_page):
+        path, sel = mid_page
+        _, count, _, paths, _ = self.drawn(path, f"#sel={sel}&depth=2")
+        assert count < 0.5 * len(paths)
+
+    # the decision alone in its column, then beside the threat in the focus on the requirement
+    @pytest.mark.parametrize("hash_", ["#sel=DEC-daylight", "#sel=DEC-daylight&view=focus", "#sel=REQ-01&view=focus"])
+    def test_a_self_link_is_drawn_as_a_loop_under_its_card(self, self_linked_page, hash_):
+        # the lint reads a node resting on itself as a circular argument: the card views show it, as the map does
+        _, count, _, paths, sizes = self.drawn(self_linked_page, hash_)
+        loop = [d for d, e in paths if e == "DEC-daylight|DEC-daylight"]
+        assert len(loop) == 1
+        assert drawn_crossings([d for d, _ in paths]) == count
+        assert sum(1 for _, c, _ in sizes if c == "lbl") == len(paths)  # it reads by its verb too
+        # on room kept for it under its card: no other card there
+        from helpers import path_points
+        pts = path_points(loop[0])
+        x0, x1, y0, y1 = min(x for x, _ in pts), max(x for x, _ in pts), min(y for _, y in pts), max(y for _, y in pts)
+        w, h = (int(re.search(rf"\b{k}: (\d+)", page.template_text()).group(1)) for k in ("cardW", "cardH"))
+        assert len(self.cards_at) >= 3
+        assert not [i for i, (x, y) in self.cards_at.items()
+                    if i != "DEC-daylight" and x < x1 and x0 < x + w and y < y1 and y0 < y + h]
+
+
+@pytest.fixture(scope="module")
+def self_linked_page(tmp_path_factory):
+    """The rover's page with a decision that rests on itself, and a second decision on the requirement, which the
+    focus on the requirement draws under the first."""
+    tmp = tmp_path_factory.mktemp("self")
+    nodes, links = rover()
+    nodes["DEC-zeta"] = "decision"
+    verbs = ["satisfies", "satisfies", "satisfies", "requires", "obstructs", "defends"]
+    edges = [edge(a, v, b) for (a, b), v in zip(links, verbs)] + [edge("DEC-daylight", "requires", "DEC-daylight"),
+                                                                  edge("DEC-zeta", "satisfies", "REQ-01")]
+    model, _, _ = built(tmp, [node(i, kind=k) for i, k in nodes.items()], edges, meta=dict(META, axes=[]))
+    out = tmp / "page.html"
+    out.write_text(page.render(model), encoding="utf-8")
+    return out
 
 
 def test_the_template_ships_with_the_package():

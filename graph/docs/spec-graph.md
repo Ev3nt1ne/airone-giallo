@@ -727,3 +727,11 @@ migration: the nodes then say where they hold (W1).
   it is one of the list; a `source` on a kind that does not carry it stays a light warning; `history` names a
   changed `stand_in` as it names a changed statement, and shows a changed `system` value by value, as any other
   field.
+- 2026-12-14, SpecGraph 0.4.6: **drawings readable when opened, with the fewest crossing links.** `draw --svg` writes
+  an SVG that SpecGraph lays out itself: layers ordered to cut crossing links, the count exact, text at a readable
+  size, and a wide picture that scrolls rather than shrinks; the Mermaid output declares its nodes in that order and
+  keeps its own size. The page's neighbourhood and focus views use the same layout and open at the cards' own size,
+  centred on the selected node, with a button to fit the whole drawing. Self-links are drawn everywhere, the same
+  graph lays out the same whatever the order of its links in the file, and with `--as-of` the header line of
+  `--svg`, `--dot` and `--bare` goes to stderr, so the file written holds the drawing alone. The graph's format and
+  what the engine computes do not change.

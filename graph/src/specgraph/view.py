@@ -10,6 +10,7 @@ domain says where a node is meant to hold; whether it holds there is computed fr
 import re
 import sys
 
+from . import layout
 from .engine import edge_verb, grid_of
 from .places import DomainError
 
@@ -267,6 +268,7 @@ def picture(nids, nodes, edges, logic, depth, change=None):
             state += f" (was {was})"
         pnodes.append({"id": i, "kind": n.get("kind"), "band": band_of(n.get("kind")), "focus": i in nids,
                        "mark": mark, "gone": i not in logic.live,
+                       "state": worst(logic, i) if i in logic.live else "retired",
                        "lines": [f"{i} · {kind_text(n)}" + (f" · {mark}" if mark else ""), *wrap(n.get("statement", "")),
                                  state]})
     plines = []
@@ -340,7 +342,15 @@ def mermaid(pic, fenced=True):
             k += "_"
         used.add(k)
         key[p["id"]] = k
+    # nodes and links in the order SpecGraph's own layout found with the fewest crossings: Mermaid's layout starts
+    # from the order a diagram declares them in, and keeps it where its own passes find nothing better
+    lay = chandelier(pic)
+    at = {k: (r, i) for r, row in enumerate(lay["order"]) for i, k in enumerate(row)}
+    pic = dict(pic, nodes=sorted(pic["nodes"], key=lambda p: at[p["id"]]),
+               lines=sorted(pic["lines"], key=lambda ln: (at[ln["from"]], at[ln["to"]], line_key(ln))))
+    # useMaxWidth off: the diagram keeps its own size, and a wide one scrolls instead of shrinking to the page
     out = ['%%{init: {"theme": "base", "fontFamily": "Helvetica,Arial,sans-serif", '
+           '"flowchart": {"useMaxWidth": false}, '
            '"themeVariables": {"fontFamily": "Helvetica,Arial,sans-serif", '
            '"fontSize": "13px", "primaryColor": "#ffffff", "primaryBorderColor": "#8a8d94", '
            '"primaryTextColor": "#14161b", "lineColor": "#14161b", "edgeLabelBackground": "#ffffff", '
@@ -441,11 +451,331 @@ def graphviz(pic):
     return "\n".join(out)
 
 
-def draw(nids, nodes, edges, logic, depth, dot, change=None, fenced=True):
+# ---------- the chandelier laid out by SpecGraph itself: rows, an order that cuts crossings, positions ----------
+def rows(pic):
+    """Each node's row, top to bottom: its kind's tier; within a tier, a node sits below the nodes of that tier it is
+    drawn from (an assumption above the decision it is a premise of), and a node drawn from none of them sits as low
+    in its tier as the links within the tier allow. Returns {id: row}, the rows numbered from 0 with none empty."""
+    tier = {p["id"]: TIER.get(p["kind"], 2) for p in pic["nodes"]}
+    ids = [p["id"] for p in pic["nodes"]]
+    out = {i: set() for i in ids}
+    for ln in pic["lines"]:
+        a, b = ln["from"], ln["to"]
+        if a != b and tier[a] == tier[b]:
+            out[a].add(b)
+    # a cycle within a tier is broken at the link that closes it, found depth first in ID order
+    state, keep = {}, {i: set() for i in ids}
+
+    def visit(a):
+        state[a] = 1
+        for b in sorted(out[a]):
+            if state.get(b) == 1:
+                keep[b].add(a)                  # the closing link, read the other way
+            else:
+                keep[a].add(b)
+                if b not in state:
+                    visit(b)
+        state[a] = 2
+
+    for i in ids:
+        if i not in state:
+            visit(i)
+    ins = {i: set() for i in ids}
+    for a, bs in keep.items():
+        for b in bs:
+            ins[b].add(a)
+    sub = {}
+
+    def depth_of(i):                            # longest path from the tier's top
+        if i not in sub:
+            sub[i] = 0
+            sub[i] = max((depth_of(a) + 1 for a in ins[i]), default=0)
+        return sub[i]
+
+    for i in ids:
+        depth_of(i)
+    for t in set(tier.values()):
+        members = [i for i in ids if tier[i] == t]
+        last = max(sub[i] for i in members)
+        for i in sorted(members, key=lambda i: -sub[i]):
+            if not ins[i]:                      # drawn from nothing in its tier: as low as what it is drawn to allows
+                sub[i] = min((sub[b] - 1 for b in keep[i]), default=last)
+    used = sorted({(tier[i], sub[i]) for i in ids})
+    row = {key: r for r, key in enumerate(used)}
+    return {i: row[(tier[i], sub[i])] for i in ids}
+
+
+def line_key(ln):
+    """A line's place in the one order every layout reads the lines in, whatever order the file lists them in."""
+    return ln["from"], ln["to"], ln["family"] or "", ln["words"], ln["mark"]
+
+
+def chandelier(pic):
+    """The picture laid out: its rows, each row's keys in order (waypoints of long links included), each line's
+    chain of keys from its drawn start to its end, and the crossings left. The lines are taken in `line_key` order,
+    so the same graph lays out the same whatever order its file lists its links in. `rows` puts the two ends of every
+    line on different rows, except a self-link (a node drawn from itself), which crosses no row: those are returned
+    apart, in `loops`, and drawn beside their card."""
+    rank = rows(pic)
+    ordered = sorted(pic["lines"], key=line_key)
+    lines = [ln for ln in ordered if ln["from"] != ln["to"]]
+    loops = [ln for ln in ordered if ln["from"] == ln["to"]]
+    chains, pieces = layout.split(rank, [(ln["from"], ln["to"]) for ln in lines])
+    order = [[] for _ in range(max(rank.values(), default=-1) + 1)]
+    for p in pic["nodes"]:
+        order[rank[p["id"]]].append(p["id"])
+    for chain in chains:
+        for k in chain[1:-1]:
+            order[k[2]].append(k)
+    order, n = layout.order_layers(order, pieces)
+    chains = [c if c[0] == ln["from"] else c[::-1] for c, ln in zip(chains, lines)]
+    return {"rank": rank, "order": order, "lines": lines, "loops": loops, "chains": chains, "pieces": pieces,
+            "crossings": n}
+
+
+# the SVG's sizes, in CSS pixels at the browser's normal zoom: the file declares its own size, so it is never scaled
+SVG_FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
+SVG_MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+SVG_TEXT, SVG_HEAD, SVG_SMALL = 13, 12, 12          # a statement, a card's first line, a link's words and a pill
+CARD_PAD, CARD_LINE, CARD_MIN = 12, 17, 170
+ROW_GAP, NODE_GAP, WAYPOINT, MARGIN, BAND_HEAD = 76, 28, 14, 28, 26
+LOOP = 26                    # how far a self-link's loop stands out from its card's right side, its words beyond it
+# a computed state's pill: (fill, stroke, dash, text)
+PILL = {"holds": ("#14161b", "#14161b", "", "#ffffff"), "stands": ("#14161b", "#14161b", "", "#ffffff"),
+        "defended": ("#14161b", "#14161b", "", "#ffffff"),
+        "defended on credit": ("#ece8dc", "#14161b", "4 2", "#14161b"),
+        "not argued yet": ("#ffffff", "#6b6f78", "4 2", "#474b54"),
+        "does not stand": ("#ffffff", "#6b6f78", "4 2", "#474b54"),
+        "fails": ("#ffffff", "#a3133a", "", "#a3133a"), "undefended": ("#ffffff", "#a3133a", "", "#a3133a"),
+        "stale": ("#ffffff", "#9a9ca2", "4 2", "#6b6f78"), "retired": ("#f4f4f2", "#d8d5cc", "", "#6b6f78")}
+NO_PILL = ("#ffffff", "#c9ccd1", "", "#474b54")
+# a kind's icon, the 24-unit icons of the documentation's legend (as `specgraph page` draws them)
+ICON = {"objective": '<circle cx="12" cy="12" r="9.5" {s}/><circle cx="12" cy="12" r="4.5" fill="{c}"/>',
+        "goal": '<circle cx="12" cy="12" r="9.5" {s}/>',
+        "requirement": '<rect x="2.5" y="5" width="19" height="14" rx="3" {s}/>',
+        "decision": '<path d="M12 2.2 L21.8 12 L12 21.8 L2.2 12 Z" {s}/>',
+        "assumption": '<path d="M7.5 5 H22 L16.5 19 H2 Z" {s}/>',
+        "threat": '<path d="M12 2.8 L22 20.5 H2 Z" {s}/><path d="M12 9 V14.5" stroke="{c}" stroke-width="2" '
+                  'stroke-linecap="round"/><circle cx="12" cy="17.4" r="1.2" fill="{c}"/>',
+        "evidence": '<path d="M7 3 H17 L22 12 L17 21 H7 L2 12 Z" {s}/>',
+        "open": '<circle cx="12" cy="12" r="9.5" fill="#fff" stroke="{c}" stroke-width="1.8" stroke-dasharray="3 2.4"/>'
+                '<text x="12" y="16.6" text-anchor="middle" font-size="13" font-weight="700" fill="{c}">?</text>'}
+# each family's line end in the SVG: (path in a 10-unit box, filled)
+END = {"needs-all": ("M0 0 L10 5 L0 10 Z", True), "needs-one": ("M1 1 L9 5 L1 9 Z", False),
+       "bounds": ("M5 0 V10", False), "attacks": ("M8 0 V10", False)}
+
+
+def text_width(text, size, mono=False):
+    """A generous estimate of a line's width in pixels: no font is measured here, so the card is sized wider than its
+    text rather than narrower."""
+    return len(text) * size * (0.62 if mono else 0.6)
+
+
+def xml(text):
+    """Text safe in the SVG's text and attributes; a control character XML cannot hold is dropped."""
+    text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(text))
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def svg(pic):
+    """The picture as an SVG SpecGraph lays out itself: the chandelier's rows top to bottom, each row's order chosen
+    to cut crossings (their count is the root's data-crossings), its text at least 12 pixels at the size the file
+    declares, so a wide picture scrolls instead of shrinking. Bands, colours, shapes and lines are the docs'."""
+    lay = chandelier(pic)
+    by_id = {p["id"]: p for p in pic["nodes"]}
+
+    def card_w(p):
+        head = text_width(p["lines"][0], SVG_HEAD, mono=True) + 28
+        body = max((text_width(t, SVG_TEXT) for t in p["lines"][1:-1]), default=0)
+        pill = text_width(p["lines"][-1], SVG_SMALL, mono=True) + 16
+        return max(CARD_MIN, round(max(head, body, pill) + 2 * CARD_PAD))
+
+    width = {i: card_w(p) for i, p in by_id.items()}
+    card_h = 2 * CARD_PAD + CARD_LINE * (1 + max(len(p["lines"]) - 2 for p in pic["nodes"])) + 22 if by_id else 0
+    # a self-link is a loop on its card's right side, its words beside it: the room is kept along the row, so no
+    # other card or link passes there and the count stays the crossings drawn
+    loops = {}
+    for ln in lay["loops"]:
+        loops.setdefault(ln["from"], []).append(ln)
+    extra = {i: LOOP + 6 + max(text_width(ln["words"], SVG_SMALL) for ln in lns) for i, lns in loops.items()}
+    size = lambda k: WAYPOINT if layout.is_waypoint(k) else width[k] + extra.get(k, 0)
+    x = layout.positions(lay["order"], lay["pieces"], size, NODE_GAP)
+    # each row's top, a band's heading above its first row
+    band_of_row = [next((by_id[k]["band"] for k in r if not layout.is_waypoint(k)), None) for r in lay["order"]]
+    top, y = [], MARGIN
+    for r, b in enumerate(band_of_row):
+        if b and (r == 0 or band_of_row[r - 1] != b):
+            y += BAND_HEAD
+        top.append(y)
+        y += card_h + ROW_GAP
+    body_h = y - ROW_GAP + MARGIN
+    body_w = max((x[k] + size(k) / 2 for k in x), default=0) + 2 * MARGIN
+    pic_w = max(round(body_w), 720)
+    shift = (pic_w - body_w) / 2 + MARGIN
+    cx = {k: v + shift for k, v in x.items()}       # the middle of what a key takes along its row
+    card_x = lambda i: cx[i] - extra.get(i, 0) / 2   # the middle of the card itself, its loops' room to its right
+    legend_lines = wrap(pic["legend"], int((pic_w - 2 * MARGIN) / (SVG_TEXT * 0.6)), 99)
+    total_h = round(body_h + len(legend_lines) * 18 + 12)
+
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{pic_w}" height="{total_h}" '
+           f'viewBox="0 0 {pic_w} {total_h}" role="img" data-crossings="{lay["crossings"]}">',
+           f"<title>{xml(', '.join(p['id'] for p in pic['nodes'] if p['focus']))}: the neighbourhood as the chandelier"
+           f" ({lay['crossings']} crossing link{'' if lay['crossings'] == 1 else 's'})</title>",
+           f"<style>text {{ font-family: {SVG_FONT}; }} .m {{ font-family: {SVG_MONO}; }} "
+           f".w {{ paint-order: stroke; stroke: #ffffff; stroke-width: 4px; stroke-linejoin: round; }}</style>"]
+    defs, used = [], set()
+
+    def end_marker(fam, col):
+        path, filled = END.get(fam, ("M0 0 L10 5 L0 10 Z", True))
+        mid = f"m-{fam or 'other'}-{col[1:]}"
+        if mid not in used:
+            used.add(mid)
+            paint = f'fill="{col}"' if filled else f'fill="#ffffff" stroke="{col}" stroke-width="1.6"'
+            defs.append(f'<marker id="{mid}" viewBox="-1 -1 12 12" refX="9" refY="5" markerUnits="userSpaceOnUse" '
+                        f'markerWidth="12" markerHeight="12" orient="auto"><path d="{path}" {paint}/></marker>')
+        return mid
+
+    out.append(f'<rect width="{pic_w}" height="{total_h}" fill="#ffffff"/>')
+    for b, title, _, fill, border in BANDS:
+        rs = [r for r, bb in enumerate(band_of_row) if bb == b]
+        if rs:
+            y0, y1 = top[rs[0]] - BAND_HEAD + 2, top[rs[-1]] + card_h + 12
+            out.append(f'<rect x="10" y="{y0 - 6}" width="{pic_w - 20}" height="{y1 - y0 + 6}" rx="10" '
+                       f'fill="{fill}" stroke="{border}"/>')
+            out.append(f'<text class="m" x="22" y="{y0 + 12}" font-size="{SVG_SMALL}" font-weight="700" '
+                       f'letter-spacing="1" fill="#474b54">{xml(title)}</text>')
+
+    # the links: each piece a curve leaving and reaching its ends vertically, so two pieces between the same rows
+    # cross only where their ends are in opposite orders (the count is exact); a waypoint is a straight drop
+    def row_of(k):
+        return k[2] if layout.is_waypoint(k) else lay["rank"][k]
+
+    # a node's links leave its bottom edge and reach its top edge (or the other way for a link drawn upward), spread
+    # along it in the order of their other ends, so links that share a node do not cross beside it
+    ports = {}
+    for j, chain in enumerate(lay["chains"]):
+        for a, b in zip(chain, chain[1:]):
+            down = row_of(b) > row_of(a)
+            ports.setdefault((a, down), []).append((cx[b], j, b))
+            ports.setdefault((b, not down), []).append((cx[a], j, a))
+    port_x = {}
+    for (k, down), others in ports.items():
+        if not layout.is_waypoint(k):
+            span = width[k] * 0.7
+            for n, (_, j, o) in enumerate(sorted(others)):
+                port_x[(k, j, o)] = card_x(k) - span / 2 + span * (n + 1) / (len(others) + 1)
+
+    def point(k, toward, j):
+        """Where line j leaves or reaches k, toward the key it joins."""
+        y = top[row_of(k)] + (card_h if row_of(toward) > row_of(k) else 0)
+        return (cx[k] if layout.is_waypoint(k) else port_x[(k, j, toward)]), y
+
+    def line_look(ln):
+        """A line's end mark, colour, width and dash, by its family and its mark."""
+        fam = ln["family"] if ln["mark"] != "note" else None
+        _, col, w, dash, _, _ = LINE.get(ln["family"], OTHER_LINE)
+        if ln["mark"] == "note":
+            col, w, dash = NOTE_COL, 1.4, "2 4"
+        elif ln["mark"] in ("removed", "aside"):
+            col, dash = GONE_COL, "6 4"
+        elif ln["mark"] == "added":
+            col = CHANGE_COL
+        marker = "" if ln["mark"] == "note" else f' marker-end="url(#{end_marker(fam, col)})"'
+        return marker, col, w, dash
+
+    labels, label_boxes = [], []
+    for j, (ln, chain) in enumerate(zip(lay["lines"], lay["chains"])):
+        marker, col, w, dash = line_look(ln)
+        d, curves = [], []
+        for a, b in zip(chain, chain[1:]):
+            (x0, y0), (x1, y1) = point(a, b, j), point(b, a, j)
+            if not d:
+                d.append(f"M{x0:.1f},{y0:.1f}")
+            elif layout.is_waypoint(a):
+                d.append(f"L{x0:.1f},{y0:.1f}")
+            h = (y1 - y0) / 2
+            d.append(f"C{x0:.1f},{y0 + h:.1f} {x1:.1f},{y1 - h:.1f} {x1:.1f},{y1:.1f}")
+            curves.append(((x0, y0), (x1, y1)))
+        out.append(f'<path data-edge="{xml(ln["from"])}|{xml(ln["to"])}" d="{" ".join(d)}" fill="none" '
+                   f'stroke="{col}" stroke-width="{w}"' + (f' stroke-dasharray="{dash}"' if dash else "") + marker + "/>")
+        labels.append((ln["words"], col, curves[len(curves) // 2]))
+
+    loop_words = []
+    for i, lns in loops.items():
+        right, y0 = card_x(i) + width[i] / 2, top[lay["rank"][i]]
+        for n, ln in enumerate(lns):
+            marker, col, w, dash = line_look(ln)
+            yc = y0 + card_h * (n + 1) / (len(lns) + 1)
+            d = (f"M{right:.1f},{yc - 7:.1f} C{right + LOOP:.1f},{yc - 16:.1f} {right + LOOP:.1f},{yc + 16:.1f} "
+                 f"{right + 2:.1f},{yc + 7:.1f}")
+            out.append(f'<path data-edge="{xml(i)}|{xml(i)}" d="{d}" fill="none" stroke="{col}" stroke-width="{w}"'
+                       + (f' stroke-dasharray="{dash}"' if dash else "") + marker + "/>")
+            loop_words.append((ln["words"], col, right + LOOP + 4, yc))
+
+    def at(curve, t):
+        (x0, y0), (x1, y1) = curve               # the cubic with both control points halfway down, above its ends
+        return x0 + (x1 - x0) * (3 * t * t - 2 * t ** 3), y0 + (y1 - y0) * (1.5 * t * (1 - t) + t ** 3)
+
+    for words, col, curve in sorted(labels, key=lambda lb: (lb[2][0][1], lb[2][0][0])):
+        lw, lh = text_width(words, SVG_SMALL) * 0.92 + 8, SVG_SMALL + 6
+        for t in (0.5, 0.3, 0.7, 0.18, 0.82, 0.4, 0.6):
+            px, py = at(curve, t)
+            box = (px - lw / 2, py - lh / 2, px + lw / 2, py + lh / 2)
+            if not any(box[0] < b[2] and b[0] < box[2] and box[1] < b[3] and b[1] < box[3] for b in label_boxes):
+                break
+        label_boxes.append(box)
+        out.append(f'<text class="w" x="{px:.1f}" y="{py + 4:.1f}" font-size="{SVG_SMALL}" font-style="italic" '
+                   f'text-anchor="middle" fill="{col if col != "#14161b" else "#474b54"}">{xml(words)}</text>')
+    for words, col, px, py in loop_words:
+        out.append(f'<text class="w" x="{px:.1f}" y="{py + 4:.1f}" font-size="{SVG_SMALL}" font-style="italic" '
+                   f'fill="{col if col != "#14161b" else "#474b54"}">{xml(words)}</text>')
+
+    for p in pic["nodes"]:
+        i = p["id"]
+        x0, y0 = card_x(i) - width[i] / 2, top[lay["rank"][i]]
+        col = CHANGE_COL if p["mark"] in ("NEW", "CHANGED") else GONE_COL if p["gone"] else \
+            KIND_COL.get(p["kind"], "#8a8d94")
+        sw = 3.5 if p["focus"] or p["mark"] in ("NEW", "CHANGED") else 1.7
+        dash = ' stroke-dasharray="5 3"' if p["gone"] or p["kind"] == "open" else ""
+        out.append(f'<g data-id="{xml(i)}" transform="translate({x0:.1f},{y0})">')
+        out.append(f'<rect width="{width[i]}" height="{card_h}" rx="8" fill="{"#f4f4f2" if p["gone"] else "#ffffff"}" '
+                   f'stroke="{col}" stroke-width="{sw}"{dash}/>')
+        kc = KIND_COL.get(p["kind"], "#8a8d94")
+        s = f'fill="{kc}" fill-opacity=".16" stroke="{kc}" stroke-width="1.8" stroke-linejoin="round"'
+        icon = ICON.get(p["kind"], '<rect x="4" y="4" width="16" height="16" rx="2" {s}/>').format(s=s, c=kc)
+        out.append(f'<g class="icon" transform="translate({CARD_PAD - 2},{CARD_PAD - 4}) scale(0.75)">{icon}</g>')
+        head = p["lines"][0]
+        nid, _, rest = head.partition(" · ")
+        out.append(f'<text class="m" x="{CARD_PAD + 22}" y="{CARD_PAD + 10}" font-size="{SVG_HEAD}">'
+                   f'<tspan font-weight="700" fill="#14161b">{xml(nid)}</tspan>'
+                   f'<tspan fill="#474b54"> · {xml(rest)}</tspan></text>')
+        for j, t in enumerate(p["lines"][1:-1]):
+            out.append(f'<text x="{CARD_PAD}" y="{CARD_PAD + 10 + CARD_LINE * (j + 1)}" font-size="{SVG_TEXT}" '
+                       f'fill="{GONE_COL if p["gone"] else "#14161b"}">{xml(t)}</text>')
+        state = p["lines"][-1]
+        if state:
+            fill, stroke, pd, tc = PILL.get(p["state"], NO_PILL)
+            pw = text_width(state, SVG_SMALL, mono=True) + 14
+            py = card_h - CARD_PAD - 16
+            out.append(f'<rect x="{CARD_PAD}" y="{py}" width="{pw:.0f}" height="19" rx="9.5" fill="{fill}" '
+                       f'stroke="{stroke}" stroke-width="1.3"' + (f' stroke-dasharray="{pd}"' if pd else "") + "/>")
+            out.append(f'<text class="m" x="{CARD_PAD + 7}" y="{py + 14}" font-size="{SVG_SMALL}" font-weight="600" '
+                       f'fill="{tc}">{xml(state)}</text>')
+        out.append("</g>")
+    for j, t in enumerate(legend_lines):
+        out.append(f'<text x="{MARGIN}" y="{body_h + 18 * j + 6:.0f}" font-size="{SVG_TEXT}" fill="#474b54">'
+                   f'{xml(t)}</text>')
+    out.insert(3, f"<defs>{''.join(defs)}</defs>")
+    out.append("</svg>")
+    return "\n".join(out)
+
+
+def draw(nids, nodes, edges, logic, depth, dot, change=None, fenced=True, as_svg=False):
     """The neighbourhood of nids, within DEPTH links, as the chandelier: Mermaid (fenced, with its one-line legend
-    under it), or Graphviz with dot. With a change, the graph after a batch, what the batch did marked."""
+    under it), Graphviz with dot, or an SVG SpecGraph lays out itself. With a change, the graph after a batch, what
+    the batch did marked."""
     pic = picture(list(nids), nodes, edges, logic, depth, change)
-    print(graphviz(pic) if dot else mermaid(pic, fenced))
+    print(svg(pic) if as_svg else graphviz(pic) if dot else mermaid(pic, fenced))
 
 
 # reach: how a node bears on what it is linked to. A LEG makes its target hold (a satisfier of a node, a defender of a
@@ -536,7 +866,8 @@ def print_reach(nodes, nid, hits, linked, limit=None):
         print(f"    … {len(hits) - len(shown)} more: reach {nid}")
 
 
-def run(mode, args, data, graph_file_name, logic, at=None, depth=2, dot=False, change=None, fenced=True):
+def run(mode, args, data, graph_file_name, logic, at=None, depth=2, dot=False, change=None, fenced=True,
+        as_svg=False):
     """One read-side command; returns the exit code."""
     meta = data.get("meta", {})
     grid = grid_of(meta)
@@ -598,7 +929,7 @@ def run(mode, args, data, graph_file_name, logic, at=None, depth=2, dot=False, c
         return 1
 
     if mode == "draw":
-        draw(args, nodes, edges, logic, depth, dot, change, fenced)
+        draw(args, nodes, edges, logic, depth, dot, change, fenced, as_svg)
         return 0
 
     if mode == "reach":

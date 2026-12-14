@@ -48,15 +48,21 @@ def write(meta, nodes, edges, d):
     return p
 
 
-def call(argv):
-    """Run the command line in-process: (exit code, stdout + stderr)."""
+def call_streams(argv):
+    """Run the command line in-process: (exit code, stdout, stderr), kept apart."""
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:
             code = cli.main(argv)
         except SystemExit as ex:
             code = ex.code
-    return code, out.getvalue() + err.getvalue()
+    return code, out.getvalue(), err.getvalue()
+
+
+def call(argv):
+    """Run the command line in-process: (exit code, stdout + stderr)."""
+    code, out, err = call_streams(argv)
+    return code, out + err
 
 
 def lint_with_lists(p, extra):
@@ -126,3 +132,56 @@ def section(out, title):
         if title in lines[a]:
             return "\n".join(lines[a + 1:b])
     return ""
+
+
+# ---------- crossings measured on a drawing's own curves, to check the count a layout gives ----------
+def path_points(d, steps=24):
+    """A path's points along its M, L and C commands (absolute), each curve sampled."""
+    toks = re.findall(r"[MLC]|-?[\d.]+(?:e-?\d+)?", d)
+    pts, i, cmd = [], 0, None
+    while i < len(toks):
+        if toks[i] in "MLC":
+            cmd, i = toks[i], i + 1
+            continue
+        if cmd in "ML":
+            pts.append((float(toks[i]), float(toks[i + 1])))
+            i += 2
+        else:
+            (x0, y0), c = pts[-1], [float(t) for t in toks[i:i + 6]]
+            for s in range(1, steps + 1):
+                t = s / steps
+                b = ((1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t * t, t ** 3)
+                pts.append((b[0] * x0 + b[1] * c[0] + b[2] * c[2] + b[3] * c[4],
+                            b[0] * y0 + b[1] * c[1] + b[2] * c[3] + b[3] * c[5]))
+            i += 6
+    return pts
+
+
+def drawn_crossings(paths):
+    """Where drawn links cross, measured on their sampled curves (`paths`: each one's d): a pair counts once for each
+    point where they cross away from both their ends. Two curves that only touch on a point both are sampled at count
+    as crossing there; the drawings measured here never touch that way (two pieces meet at most once, and cross)."""
+    import itertools
+    import math
+
+    def hit(p, q, r, s):
+        d = (q[0] - p[0]) * (s[1] - r[1]) - (q[1] - p[1]) * (s[0] - r[0])
+        if abs(d) < 1e-12:
+            return None
+        t = ((r[0] - p[0]) * (s[1] - r[1]) - (r[1] - p[1]) * (s[0] - r[0])) / d
+        u = ((r[0] - p[0]) * (q[1] - p[1]) - (r[1] - p[1]) * (q[0] - p[0])) / d
+        # half-open, so a crossing on a point both curves are sampled at is found once, not lost between two segments
+        return (p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])) if 0 <= t < 1 and 0 <= u < 1 else None
+
+    polys = [path_points(d) for d in paths]
+    total = 0
+    for a, b in itertools.combinations(polys, 2):
+        ends = (a[0], a[-1], b[0], b[-1])
+        found = []
+        for p, q in zip(a, a[1:]):
+            for r, s in zip(b, b[1:]):
+                x = hit(p, q, r, s)
+                if x and all(math.dist(x, e) > 3 for e in ends) and all(math.dist(x, f) > 3 for f in found):
+                    found.append(x)
+        total += len(found)
+    return total

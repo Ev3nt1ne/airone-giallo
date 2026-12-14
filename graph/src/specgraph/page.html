@@ -80,11 +80,11 @@
   .empty-note { color: var(--faint); padding: 20px; }
   svg text { font-family: var(--font); }
   svg .nid { font-family: var(--mono); font-size: 10px; }
-  svg .cid { font-family: var(--mono); font-size: 11px; font-weight: 700; }
-  svg .lbl { font-size: 10px; font-style: italic; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+  svg .cid { font-family: var(--mono); font-size: 13px; font-weight: 700; }
+  svg .lbl { font-size: 12px; font-style: italic; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
   svg .colhead { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .08em; paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
   svg .colsub { font-size: 10px; fill: #6b6f78; }
-  svg .pilltext { font-family: var(--mono); font-size: 9.5px; font-weight: 600; }
+  svg .pilltext { font-family: var(--mono); font-size: 11.5px; font-weight: 600; }
   .kbd { font-family: var(--mono); background: #f1efe7; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; font-size: 11px; }
   .legend { margin: 6px 0 10px; }
   .legend .band { font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: .08em; color: var(--faint); margin: 8px 0 3px; }
@@ -159,8 +159,10 @@ const CFG = {
   sweeps: 8,                 // ordering passes, each sorting a column by its neighbours' heights (shorter links, fewer crossings)
   depth: 1,                  // steps out from the selected node, in the neighbourhood and the focus
   focusCap: 40,              // cards a focus column draws before "+N more"
-  cardW: 250, cardH: 74, cardColGap: 90, cardRowGap: 12,   // the gap between card columns holds a link's verb
-  cardMinScale: 0.45,        // cards drawn smaller than this would be unreadable: the drawing is fitted to the width and scrolls
+  cardW: 270, cardH: 86, cardColGap: 120, cardRowGap: 14,  // the gap between card columns holds a link's verb
+  loopH: 26,                 // the room under a card for its self-links' loops, their verbs beside them
+  cardMinScale: 1,           // cards are drawn at their own size, never smaller: a drawing larger than the view scrolls
+  cardText: 12.5, cardCharW: 6.6, pillCharW: 6.8, labelCharW: 6.2,   // text sizes in px, and a character's width at each
 };
 
 // ---------- layout: pure functions of IDs and links, with no page state and no DOM (the tests run this part alone) ----------
@@ -221,6 +223,180 @@ function linkLength(P, links, straight) {
     s += straight ? Math.hypot(dx, dy) : dx + dy;
   }
   return s;
+}
+// The card views (a node's neighbourhood, the focus) are layered drawings, laid out to cut crossings: each column is
+// a layer; a link that skips a column passes through it at a waypoint, so every piece of a link joins two neighbouring
+// columns. Two pieces between the same two columns cross exactly when their ends are in opposite orders (pieces that
+// share an end never cross): that is the count, and the order in each column is chosen to make it small (barycentre
+// sweeps, transposition and sifting, from the IDs' order and from seeded shuffles of it, the best kept). Positions
+// along a column then pull each card towards its neighbours, the order and a gap kept. `specgraph draw --svg` lays
+// out the same way, top to bottom.
+const waypointKey = (link, layer) => "\u0000" + link + "@" + layer; // no ID starts with a NUL
+const isWaypoint = k => k.charCodeAt(0) === 0;
+function splitLinks(rank, links) { // each link [a, b] as its chain of keys from its leftmost end, and every piece
+  const chains = [], pieces = [];
+  links.forEach(([a, b], i) => {
+    if (rank.get(a) === rank.get(b)) throw new Error("a link within one column: " + a + " - " + b);
+    const [s, t] = rank.get(a) < rank.get(b) ? [a, b] : [b, a], chain = [s];
+    for (let r = rank.get(s) + 1; r < rank.get(t); r++) chain.push(waypointKey(i, r));
+    chain.push(t); chains.push(chain);
+    for (let j = 0; j + 1 < chain.length; j++) pieces.push([chain[j], chain[j + 1]]);
+  });
+  return { chains, pieces };
+}
+function layerIndex(order) {
+  const pos = new Map(), lay = new Map();
+  order.forEach((l, j) => l.forEach((k, i) => { pos.set(k, i); lay.set(k, j); }));
+  return { pos, lay };
+}
+function crossings(order, pieces) { // pairs of pieces between the same two layers whose ends are in opposite orders
+  const { pos, lay } = layerIndex(order), gaps = new Map();
+  for (let [a, b] of pieces) {
+    if (lay.get(a) > lay.get(b)) [a, b] = [b, a];
+    if (lay.get(b) !== lay.get(a) + 1) throw new Error("a piece must join neighbouring layers: " + a + " - " + b);
+    if (!gaps.has(lay.get(a))) gaps.set(lay.get(a), []);
+    gaps.get(lay.get(a)).push([pos.get(a), pos.get(b)]);
+  }
+  let n = 0;
+  for (const s of gaps.values()) for (let i = 0; i < s.length; i++) for (let j = i + 1; j < s.length; j++)
+    if ((s[i][0] - s[j][0]) * (s[i][1] - s[j][1]) < 0) n++;
+  return n;
+}
+function orderLayers(order, pieces, sweeps, restarts) { // -> { order, crossings }; the same input, the same output
+  sweeps = sweeps == null ? 24 : sweeps; restarts = restarts == null ? 12 : restarts;
+  const { lay } = layerIndex(order), up = new Map(), down = new Map();
+  for (const l of order) for (const k of l) { up.set(k, []); down.set(k, []); }
+  for (let [a, b] of pieces) { if (lay.get(a) > lay.get(b)) [a, b] = [b, a]; down.get(a).push(b); up.get(b).push(a); }
+  const cost = (u, v, nb, pos) => { let c = 0; for (const x of nb.get(u)) for (const y of nb.get(v)) if (pos.get(x) > pos.get(y)) c++; return c; };
+  const both = (u, v, pos) => cost(u, v, up, pos) + cost(u, v, down, pos);
+  const transpose = (o, pos) => {
+    for (let better = true; better;) {
+      better = false;
+      for (const l of o) for (let i = 0; i + 1 < l.length; i++) {
+        const u = l[i], v = l[i + 1];
+        if (both(v, u, pos) < both(u, v, pos)) { l[i] = v; l[i + 1] = u; pos.set(u, i + 1); pos.set(v, i); better = true; }
+      }
+    }
+  };
+  const sift = (o, pos) => { // each key moved to the place in its layer where its links cross fewest others
+    for (const l of o) for (const k of [...l].sort((a, b) => (up.get(b).length + down.get(b).length) - (up.get(a).length + down.get(a).length))) {
+      const rest = l.filter(x => x !== k); let at = 0, best = 0, d = 0;
+      rest.forEach((v, i) => { d += both(v, k, pos) - both(k, v, pos); if (d < best) { best = d; at = i + 1; } });
+      l.splice(0, l.length, ...rest.slice(0, at), k, ...rest.slice(at)); l.forEach((x, i) => pos.set(x, i));
+    }
+  };
+  const improve = o => {
+    let best = o.map(l => [...l]), bestN = crossings(o, pieces);
+    for (let s = 0; s < sweeps && bestN > 0; s++) {
+      const pos = layerIndex(o).pos, nb = s % 2 ? down : up;
+      const js = [...o.keys()]; if (s % 2) js.reverse();
+      for (const j of js) {
+        const key = new Map(o[j].map(k => { const ns = nb.get(k); return [k, ns.length ? ns.reduce((a, x) => a + pos.get(x), 0) / ns.length : pos.get(k)]; }));
+        o[j].sort((a, b) => key.get(a) - key.get(b)); o[j].forEach((k, i) => pos.set(k, i)); // stable
+      }
+      transpose(o, pos); sift(o, pos); transpose(o, pos);
+      const n = crossings(o, pieces);
+      if (n < bestN) { best = o.map(l => [...l]); bestN = n; } else if (s > 3 && s % 2) break;
+    }
+    return { order: best, crossings: bestN };
+  };
+  let seed = 1; const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const shuffle = l => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  let best = improve(order.map(l => [...l]));
+  for (let r = 0; r < restarts && best.crossings > 0; r++) { const o = improve(order.map(shuffle)); if (o.crossings < best.crossings) best = o; }
+  return best;
+}
+function isotonic(target, weight) { // the non-decreasing sequence nearest the targets (pool adjacent violators)
+  const blocks = [];
+  target.forEach((t, i) => {
+    blocks.push([t, weight[i], 1]);
+    while (blocks.length > 1 && blocks[blocks.length - 2][0] > blocks[blocks.length - 1][0]) {
+      const [v2, w2, n2] = blocks.pop(), [v1, w1, n1] = blocks.pop();
+      blocks.push([(v1 * w1 + v2 * w2) / (w1 + w2), w1 + w2, n1 + n2]);
+    }
+  });
+  return blocks.flatMap(([v, , n]) => Array(n).fill(v));
+}
+function placeAlong(order, pieces, size, gap, sweeps) { // key -> centre along its layer, the first edge at 0
+  sweeps = sweeps == null ? 12 : sweeps;
+  const nb = new Map(), at = new Map();
+  for (const l of order) { let s = 0; for (const k of l) { nb.set(k, []); at.set(k, s + size(k) / 2); s += size(k) + gap; } }
+  for (const [a, b] of pieces) { nb.get(a).push(b); nb.get(b).push(a); }
+  for (let s = 0; s < sweeps; s++) for (const l of (s % 2 ? [...order].reverse() : order)) {
+    if (!l.length) continue;
+    const offs = []; let o = 0;
+    l.forEach((k, i) => { if (i) o += (size(l[i - 1]) + size(k)) / 2 + gap; offs.push(o); });
+    const target = l.map((k, i) => { const ns = nb.get(k); return (ns.length ? ns.reduce((a, x) => a + at.get(x), 0) / ns.length : at.get(k)) - offs[i]; });
+    const weight = l.map(k => (isWaypoint(k) ? 4 : 1) * (nb.get(k).length ? 1 : 0.05));
+    isotonic(target, weight).forEach((v, i) => at.set(l[i], v + offs[i]));
+  }
+  const first = Math.min(...[...at].map(([k, v]) => v - size(k) / 2));
+  for (const [k, v] of at) at.set(k, v - first);
+  return at;
+}
+function subColumns(groups, links) {
+  // groups: [{k, ids}] left to right; links: [[a, b]], a to be left of b when both are in one group. A group whose
+  // nodes link to each other is split into neighbouring sub-columns (b after a), so no link runs within a column; a
+  // node linked to nothing in its group goes to the sub-column on the side of its other neighbours.
+  // Returns { cols: [{k, ids}] (a sub-column keeps its group's k), rank: id -> column }.
+  const group = new Map(); groups.forEach((g, j) => g.ids.forEach(id => group.set(id, j)));
+  const out = new Map(), nbrCols = new Map();
+  for (const id of group.keys()) { out.set(id, []); nbrCols.set(id, []); }
+  for (const [a, b] of links) {
+    if (a === b || !group.has(a) || !group.has(b)) continue;
+    if (group.get(a) === group.get(b)) out.get(a).push(b);
+    else { nbrCols.get(a).push(group.get(b)); nbrCols.get(b).push(group.get(a)); }
+  }
+  const state = new Map(), ins = new Map([...group.keys()].map(id => [id, new Set()]));
+  const visit = a => { // a cycle is broken at the link that closes it, depth first in ID order
+    state.set(a, 1);
+    for (const b of [...new Set(out.get(a))].sort(natural)) {
+      if (state.get(b) === 1) ins.get(a).add(b); else { ins.get(b).add(a); if (!state.has(b)) visit(b); }
+    }
+    state.set(a, 2);
+  };
+  for (const id of [...group.keys()].sort(natural)) if (!state.has(id)) visit(id);
+  const sub = new Map();
+  const depth = id => { if (!sub.has(id)) { sub.set(id, 0); sub.set(id, Math.max(0, ...[...ins.get(id)].map(a => depth(a) + 1))); } return sub.get(id); };
+  for (const id of group.keys()) depth(id);
+  const cols = [], rank = new Map();
+  groups.forEach((g, j) => {
+    const n = Math.max(0, ...g.ids.map(id => sub.get(id))) + 1;
+    for (const id of g.ids) {
+      if (n > 1 && !ins.get(id).size && !out.get(id).length) {
+        const c = nbrCols.get(id), m = c.length ? c.reduce((a, x) => a + x, 0) / c.length : j;
+        sub.set(id, m > j ? n - 1 : 0);
+      }
+    }
+    for (let s = 0; s < n; s++) {
+      const ids = g.ids.filter(id => sub.get(id) === s);
+      if (!ids.length) continue;
+      ids.forEach(id => rank.set(id, cols.length));
+      cols.push({ k: g.k, ids });
+    }
+  });
+  return { cols, rank };
+}
+const linkOrder = (a, b) => { // one order for links, whatever order the file lists them in: from, to, family, verb
+  for (const k of ["from", "to", "family", "verb"]) {
+    const x = String(a[k] || ""), y = String(b[k] || ""), c = natural(x, y) || (x < y ? -1 : x > y ? 1 : 0);
+    if (c) return c;
+  }
+  return 0;
+};
+function cardLayers(groups, links, leftOf) {
+  // The card views' layout: groups [{k, ids}] left to right, links [{from, to, family, verb}], leftOf(link) -> [a, b]
+  // with a to be left of b within one group. The links are taken in one canonical order, so the same graph lays out
+  // the same whatever order its file lists them in. A self-link crosses no column: it is kept apart in `loops`.
+  // Returns { cols, rank, drawn, loops, chains, pieces, order, crossings }.
+  const { cols, rank } = subColumns(groups, links.map(leftOf));
+  const sorted = links.filter(e => rank.has(e.from) && rank.has(e.to)).sort(linkOrder);
+  const drawn = sorted.filter(e => e.from !== e.to), loops = sorted.filter(e => e.from === e.to);
+  const { chains, pieces } = splitLinks(rank, drawn.map(e => [e.from, e.to]));
+  const init = cols.map(c => [...c.ids]);
+  chains.forEach(ch => ch.slice(1, -1).forEach(k => init[+k.split("@")[1]].push(k)));
+  const { order, crossings: n } = orderLayers(init, pieces);
+  return { cols, rank, drawn, loops, chains, pieces, order, crossings: n };
 }
 // ---------- end of layout ----------
 // a kind's colour is its family's (ends, ours, not ours, what changes truth, the gap marker); its shape is its own
@@ -585,9 +761,9 @@ function wrap(s, w, lines) {
   return out;
 }
 function svgPill(parent, x, y, state, label) {
-  const c = ST[state] || ST.none, txt = c[0] + " " + label, w = 10 + txt.length * 5.9;
-  el("rect", { x, y, width: w, height: 15, rx: 7.5, fill: c[2], stroke: c[3], "stroke-dasharray": c[4], "stroke-width": 1.3 }, parent);
-  const t = el("text", { x: x + w / 2, y: y + 11, class: "pilltext", "text-anchor": "middle", fill: c[5] }, parent); t.textContent = txt;
+  const c = ST[state] || ST.none, txt = c[0] + " " + label, w = 12 + txt.length * CFG.pillCharW;
+  el("rect", { x, y, width: w, height: 18, rx: 9, fill: c[2], stroke: c[3], "stroke-dasharray": c[4], "stroke-width": 1.3 }, parent);
+  const t = el("text", { x: x + w / 2, y: y + 13, class: "pilltext", "text-anchor": "middle", fill: c[5] }, parent); t.textContent = txt;
   return w;
 }
 function card(parent, id, pt) {
@@ -595,52 +771,121 @@ function card(parent, id, pt) {
   const gc = el("g", { transform: `translate(${pt.x},${pt.y})`, "data-id": id, cursor: "pointer" }, parent);
   el("rect", { width: pt.w, height: pt.h, rx: 7, fill: n.live ? "#fff" : "#f4f4f2", stroke: id === S.sel ? "#1f63c6" : col, "stroke-width": id === S.sel ? 3.2 : 1.7 }, gc);
   if (S.q && matches(n)) el("rect", { x: -4, y: -4, width: pt.w + 8, height: pt.h + 8, rx: 9, fill: "none", stroke: "#f2b600", "stroke-width": 2.5 }, gc);
-  const ic = el("g", { transform: "translate(7,6) scale(0.75)" }, gc); ic.innerHTML = kindIcon(n.kind);
-  const t1 = el("text", { x: 29, y: 18, class: "cid" }, gc); t1.textContent = id;
-  const t0 = el("text", { x: pt.w - 8, y: 18, "font-size": 10, "text-anchor": "end", fill: col }, gc); t0.textContent = n.kind || "";
-  wrap(n.statement, Math.floor((pt.w - 16) / 5.6), 2).forEach((ln, i) => { const t = el("text", { x: 8, y: 33 + i * 12, "font-size": 10, fill: "#474b54" }, gc); t.textContent = ln; });
+  const ic = el("g", { class: "icon", transform: "translate(8,7) scale(0.75)" }, gc); ic.innerHTML = kindIcon(n.kind);
+  const t1 = el("text", { x: 31, y: 21, class: "cid" }, gc); t1.textContent = id;
+  const t0 = el("text", { x: pt.w - 9, y: 21, "font-size": CFG.cardText - 0.5, "text-anchor": "end", fill: col }, gc); t0.textContent = n.kind || "";
+  wrap(n.statement, Math.floor((pt.w - 18) / CFG.cardCharW), 2).forEach((ln, i) => { const t = el("text", { x: 9, y: 41 + i * 16, "font-size": CFG.cardText, fill: "#30333a" }, gc); t.textContent = ln; });
   const label = s === "none" ? "no truth value" : (ST[s] || ST.none)[1].replace(/^evidence /, "").replace(/^not argued yet: /, "");
-  const w = svgPill(gc, 8, pt.h - 19, s, label);
+  const w = svgPill(gc, 9, pt.h - 24, s, label);
   if (k && KNOW[k]) {
-    const v = KNOW[k], kw = 10 + v[0].length * 5.9;
-    el("rect", { x: 14 + w, y: pt.h - 19, width: kw, height: 15, rx: 7.5, fill: "#fff", stroke: v[1], "stroke-width": v[2] }, gc);
-    const t = el("text", { x: 14 + w + kw / 2, y: pt.h - 8, class: "pilltext", "text-anchor": "middle", fill: "#474b54" }, gc); t.textContent = v[0];
+    const v = KNOW[k], kw = 12 + v[0].length * CFG.pillCharW;
+    el("rect", { x: 15 + w, y: pt.h - 24, width: kw, height: 18, rx: 9, fill: "#fff", stroke: v[1], "stroke-width": v[2] }, gc);
+    const t = el("text", { x: 15 + w + kw / 2, y: pt.h - 11, class: "pilltext", "text-anchor": "middle", fill: "#474b54" }, gc); t.textContent = v[0];
   }
 }
-function drawCards(view, hood) {
-  const svg = el("svg", { "data-layout": "neighbourhood" }); view.appendChild(svg);
-  const g = el("g", {}, svg);
-  // the shown nodes alone, packed in their kind columns and ordered by the links drawn among them
-  const drawn = id => deps.get(id).concat(rdeps.get(id)).filter(r => hood.has(r.id) && edgeOn(r.e)).map(r => r.id);
-  const { P, heads } = kindLayout([...hood.keys()], drawn, () => CFG.cardW, CFG.cardH, CFG.cardRowGap, CFG.cardColGap);
-  for (const h of heads) {
-    const t = el("text", { x: h.x, y: 16, class: "colhead", fill: FAMILY_COL[h.k] || "#6b6f78" }, g); t.textContent = h.k.toUpperCase();
-    const s = el("text", { x: h.x, y: 31, class: "colsub" }, g); s.textContent = `${h.n} node${h.n === 1 ? "" : "s"}`;
+function layeredCards(g, groups, edges, leftOf, heading) {
+  // The card views' drawing: groups [{k, ids}] left to right, each a column (split into sub-columns where its nodes
+  // link to each other, leftOf(e) giving the pair's left end); every link drawn as pieces between neighbouring
+  // columns, a waypoint where it passes a column; the order chosen to cut crossings. heading(k, n) -> [text, colour,
+  // subtitle]. Returns { P, crossings }.
+  const { cols, drawn, loops, chains, pieces, order, crossings: count } = cardLayers(groups, edges, leftOf);
+  const CW = CFG.cardW, CH = CFG.cardH, top = 52, WP = 16;
+  // a self-link is a loop under its card, its verb beside it: the room is kept in the column, so no other card or
+  // link passes there and the count stays the crossings drawn
+  const loopsOf = new Map(); for (const e of loops) { if (!loopsOf.has(e.from)) loopsOf.set(e.from, []); loopsOf.get(e.from).push(e); }
+  const extra = k => loopsOf.has(k) ? CFG.loopH : 0;
+  const along = placeAlong(order, pieces, k => isWaypoint(k) ? WP : CH + extra(k), CFG.cardRowGap);
+  const lay = new Map(); order.forEach((l, j) => l.forEach(k => lay.set(k, j)));
+  const colX = j => j * (CW + CFG.cardColGap), midY = k => top + along.get(k);
+  const P = new Map();
+  for (const [k, c] of along) if (!isWaypoint(k)) P.set(k, { x: colX(lay.get(k)), y: top + c - (CH + extra(k)) / 2, w: CW, h: CH });
+  // a heading over each group's first column
+  cols.forEach((c, j) => {
+    if (j && cols[j - 1].k === c.k) return;
+    const n = cols.filter(x => x.k === c.k).reduce((a, x) => a + x.ids.length, 0), [text, fill, sub] = heading(c.k, n);
+    const t = el("text", { x: colX(j), y: 18, class: "colhead", style: `font-size:${CFG.cardText}px`, fill }, g); t.textContent = text;
+    const s = el("text", { x: colX(j), y: 35, class: "colsub", style: `font-size:${CFG.cardText - 1}px` }, g); s.textContent = sub;
+  });
+  // a link leaves a card's side facing the next column and reaches the facing side of the one after, spread along it
+  // in the order of the other ends; between two columns every piece is the same curve stretched, so two of them cross
+  // once exactly when their ends are in opposite orders, and the count above is the crossings drawn
+  const ports = new Map(), put = (k, side, other, i) => { const key = k + "|" + side; if (!ports.has(key)) ports.set(key, []); ports.get(key).push([midY(other), i, other]); };
+  chains.forEach((ch, i) => { for (let j = 0; j + 1 < ch.length; j++) { put(ch[j], "r", ch[j + 1], i); put(ch[j + 1], "l", ch[j], i); } });
+  const portY = new Map();
+  for (const [key, list] of ports) {
+    const k = key.slice(0, key.lastIndexOf("|"));
+    if (isWaypoint(k)) continue;
+    list.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    list.forEach(([, i, o], m) => portY.set(key + "|" + i + "|" + o, P.get(k).y + CH * (0.2 + 0.6 * (m + 1) / (list.length + 1))));
   }
-  const eg = el("g", {}, g), lg = el("g", {}, g), ng = el("g", {}, g);
-  for (const e of D.edges) {
-    if (!edgeOn(e) || !P.has(e.from) || !P.has(e.to)) continue;
-    const near = e.from === S.sel || e.to === S.sel;
-    drawEdge(e, P.get(e.from), P.get(e.to), eg, { w: near ? 2.4 : 1.6, opacity: near ? 1 : 0.55, marker: true, label: lg, span: CFG.cardColGap + 10 });
+  const end = (k, side, i, other) => ({ x: colX(lay.get(k)) + (side === "r" ? CW + 1 : -2),
+    y: isWaypoint(k) ? midY(k) : portY.get(k + "|" + side + "|" + i + "|" + other) });
+  const eg = el("g", {}, g), lg = el("g", {}, g), ng = el("g", {}, g), boxes = [];
+  drawn.forEach((e, i) => {
+    const ch = chains[i][0] === e.from ? chains[i] : [...chains[i]].reverse(), fwd = ch === chains[i];
+    const segs = [];
+    for (let j = 0; j + 1 < ch.length; j++) { const a = ch[j], b = ch[j + 1]; segs.push([end(a, fwd ? "r" : "l", i, b), end(b, fwd ? "l" : "r", i, a)]); }
+    let d = `M${segs[0][0].x},${segs[0][0].y}`;
+    segs.forEach(([p, q], j) => { if (j) d += ` L${p.x},${p.y}`; const h = (q.x - p.x) / 2; d += ` C${p.x + h},${p.y} ${q.x - h},${q.y} ${q.x},${q.y}`; });
+    const F = famOf(e.family), near = e.from === S.sel || e.to === S.sel;
+    el("path", { d, "data-edge": e.from + "|" + e.to, fill: "none", stroke: F.col, "stroke-width": near ? 2.4 : 1.6, "stroke-dasharray": F.dash,
+      "stroke-linejoin": "round", "stroke-opacity": near ? 1 : 0.6, "marker-end": `url(#${e.verb === "contradicts" ? "m-crack" : F.end})` }, eg);
+    // its verb on its middle piece, moved along it until it overlaps no other verb
+    const [p, q] = segs[Math.floor(segs.length / 2)], w = e.verb.length * CFG.labelCharW + 8, hgt = 15;
+    let lx = 0, ly = 0;
+    for (const t of [0.5, 0.3, 0.7, 0.2, 0.8, 0.4, 0.6]) {
+      const s = 1.5 * t * (1 - t) + t * t * t, u = 3 * t * t - 2 * t * t * t;
+      lx = p.x + (q.x - p.x) * s; ly = p.y + (q.y - p.y) * u;
+      if (!boxes.some(b => Math.abs(b[0] - lx) < (b[2] + w) / 2 && Math.abs(b[1] - ly) < hgt)) break;
+    }
+    boxes.push([lx, ly, w]);
+    const t = el("text", { x: lx, y: ly + 4, class: "lbl", "text-anchor": "middle", fill: F.col }, lg); t.textContent = e.verb;
+  });
+  for (const [id, es] of loopsOf) {
+    const p = P.get(id), y = p.y + p.h;
+    es.forEach((e, m) => {
+      const x = p.x + p.w * (m + 1) / (es.length + 1), F = famOf(e.family), near = id === S.sel;
+      el("path", { d: `M${x - 8},${y} C${x - 16},${y + CFG.loopH - 4} ${x + 16},${y + CFG.loopH - 4} ${x + 8},${y + 2}`,
+        "data-edge": id + "|" + id, fill: "none", stroke: F.col, "stroke-width": near ? 2.4 : 1.6, "stroke-dasharray": F.dash,
+        "stroke-linejoin": "round", "stroke-opacity": near ? 1 : 0.6, "marker-end": `url(#${e.verb === "contradicts" ? "m-crack" : F.end})` }, eg);
+      const t = el("text", { x: x + 16, y: y + 16, class: "lbl", fill: F.col }, lg); t.textContent = e.verb;
+    });
   }
   for (const [id, pt] of P) card(ng, id, pt);
   g.querySelectorAll(".colhead, .colsub").forEach(t => g.appendChild(t)); // headings over the links, on their halo
   nodeEvents(ng);
-  const fit = cardsFit(svg, g);
-  toolbar(view, [["Fit", fit], ["Whole map", () => { S.hood = false; document.getElementById("hood").checked = false; update(); }]], depthSelect());
-  hint(`Neighbourhood of ${S.sel}: the nodes within ${S.depth} step${S.depth > 1 ? "s" : ""} of it over the links drawn, a column per kind, packed and ordered to keep links short. Click a card to move there.`);
+  return { P, crossings: count };
 }
-function cardsFit(svg, g) {
-  // the whole drawing in view, measured as drawn (links that bow over a column included); one too tall to read that
-  // way is fitted to the width instead, and scrolls
+function drawCards(view, hood) {
+  const svg = el("svg", { "data-layout": "neighbourhood" }); view.appendChild(svg);
+  const g = el("g", {}, svg);
+  // the shown nodes alone, a column per kind; within a kind, what a node rests on stands to its right
+  const ids = [...hood.keys()], inSet = new Set(ids);
+  const edges = D.edges.filter(e => edgeOn(e) && inSet.has(e.from) && inSet.has(e.to));
+  const { P, crossings: n } = layeredCards(g, kindColumns(ids, id => kindName(N.get(id)), CFG.kindOrder), edges,
+    e => dependentFirst(e), (k, c) => [k.toUpperCase(), FAMILY_COL[k] || "#6b6f78", `${c} node${c === 1 ? "" : "s"}`]);
+  svg.setAttribute("data-crossings", n);
+  const { fit, whole } = cardsFit(svg, g, P.get(S.sel));
+  toolbar(view, [["Fit", fit], ["Whole drawing", whole], ["Whole map", () => { S.hood = false; document.getElementById("hood").checked = false; update(); }]], depthSelect());
+  hint(`Neighbourhood of ${S.sel}: the nodes within ${S.depth} step${S.depth > 1 ? "s" : ""} of it over the links drawn, a column per kind, ordered so that as few links cross as can be (${n} cross). Click a card to move there; wheel scrolls, Ctrl+wheel zooms.`);
+}
+const dependentFirst = e => (DEPENDENT[e.verb] || "from") === "from" ? [e.from, e.to] : [e.to, e.from];
+function cardsFit(svg, g, sel) {
+  // drawn at its own size, never smaller: the whole drawing when it fits the view, otherwise the selected card in
+  // view and the rest a scroll away. "Whole drawing" fits it all, however small, on request.
   const b = g.getBBox(), box = { x: b.x - 10, y: b.y - 10, w: b.width + 20, h: b.height + 20 };
   const r = svg.getBoundingClientRect();
-  const whole = Math.min((r.width - 60) / Math.max(box.w, 1), (r.height - 90) / Math.max(box.h, 1));
-  const tall = whole < CFG.cardMinScale;
-  const pz = panZoom(svg, g, null, tall);
-  const fit = tall ? () => pz.fitWidth(box, 30, CFG.cardMinScale, 1.2) : () => pz.fit(box, 30, 1.2);
+  const fits = Math.min((r.width - 60) / Math.max(box.w, 1), (r.height - 90) / Math.max(box.h, 1)) >= CFG.cardMinScale;
+  const pz = panZoom(svg, g, null, !fits);
+  const axis = (view, lo, size, at, pad, head) => size + 2 * pad + head <= view ? (view + head - size) / 2 - lo
+    : Math.min(pad + head - lo, Math.max(view - pad - lo - size, view / 2 - at));
+  const fit = fits ? () => pz.fit(box, 30, 1.2) : () => {
+    const c = sel ? { x: sel.x + sel.w / 2, y: sel.y + sel.h / 2 } : { x: box.x, y: box.y };
+    pz.t.k = CFG.cardMinScale;
+    pz.t.x = axis(r.width, box.x, box.w, c.x, 30, 0); pz.t.y = axis(r.height, box.y, box.h, c.y, 30, 30); pz.apply();
+  };
   fit();
-  return fit;
+  return { fit, whole: () => pz.fit(box, 30, 1.2) };
 }
 function drawFocus(view) {
   if (!S.sel) { view.innerHTML = `<div class="empty-note">Select a node (click it on the map, in the list, or search its ID) to see what it rests on and what rests on it.</div>`; hint("Focus"); return; }
@@ -661,8 +906,7 @@ function drawFocus(view) {
   walk(deps, -1); walk(rdeps, 1);
   const cols = new Map();
   for (const [id, l] of layer) { if (!cols.has(l)) cols.set(l, []); cols.get(l).push(id); }
-  const CW = CFG.cardW, CH = CFG.cardH, GX = CFG.cardColGap, GY = CFG.cardRowGap;
-  const P = new Map(), more = new Map(), ord = new Map([[S.sel, 0]]);
+  const more = new Map(), ord = new Map([[S.sel, 0]]);
   const kindIdx = id => { const i = CFG.kindOrder.indexOf(N.get(id).kind); return i < 0 ? 99 : i; };
   const place = l => {
     const ids = cols.get(l) || [];
@@ -673,32 +917,19 @@ function drawFocus(view) {
     cols.set(l, keep);
   };
   for (let d = 1; d <= S.depth; d++) { place(-d); place(d); }
-  // side by side, what it rests on to the left and what rests on it to the right; each step's column packed and
-  // ordered by the links drawn, as the map's kind columns are
+  // side by side, what it rests on to the left and what rests on it to the right, a column per step; within a step,
+  // what a node rests on stands to its left
   const steps = [];
-  for (let l = -S.depth; l <= S.depth; l++) steps.push({ k: l, ids: cols.get(l) || [] });
+  for (let l = -S.depth; l <= S.depth; l++) if ((cols.get(l) || []).length) steps.push({ k: l, ids: cols.get(l) });
   const kept = new Set(steps.flatMap(c => c.ids));
-  const drawn = id => deps.get(id).concat(rdeps.get(id)).filter(r => kept.has(r.id) && edgeOn(r.e)).map(r => r.id);
-  const geo = columnGeometry(steps, arrange(steps, drawn, CFG.sweeps), () => CW, CH, GY, GX, 44);
-  for (const [id, pt] of geo.P) P.set(id, pt);
-  for (const h of geo.heads) {
-    const l = h.k, c = h.n;
-    const t = el("text", { x: h.x, y: 16, class: "colhead", fill: "#6b6f78" }, g);
-    t.textContent = l === 0 ? "SELECTED" : l < 0 ? (l === -1 ? "← IT RESTS ON" : `← ${-l} STEPS BACK`) : (l === 1 ? "RESTS ON IT →" : `${l} STEPS ON →`);
-    const s = el("text", { x: h.x, y: 31, class: "colsub" }, g); s.textContent = l === 0 ? "" : `${c} node${c === 1 ? "" : "s"}` + (more.get(l) ? `, +${more.get(l)} more not drawn` : "");
-  }
-  const eg = el("g", {}, g), lg = el("g", {}, g), ng = el("g", {}, g);
-  for (const e of D.edges) {
-    if (!edgeOn(e) || !P.has(e.from) || !P.has(e.to)) continue;
-    const near = e.from === S.sel || e.to === S.sel;
-    drawEdge(e, P.get(e.from), P.get(e.to), eg, { w: near ? 2.4 : 1.6, opacity: near ? 1 : 0.55, marker: true, label: lg, span: GX + 10 });
-  }
-  for (const [id, pt] of P) card(ng, id, pt);
-  g.querySelectorAll(".colhead, .colsub").forEach(t => g.appendChild(t)); // headings over the links, on their halo
-  nodeEvents(ng);
-  const fit = cardsFit(svg, g);
-  toolbar(view, [["Fit", fit]], depthSelect());
-  hint(`Focus on ${S.sel}: to the left, what it rests on (what it requires or awaits, its satisfiers, the threats against it and their defenders, its evidence); to the right, what rests on it.`);
+  const edges = D.edges.filter(e => edgeOn(e) && kept.has(e.from) && kept.has(e.to));
+  const { P, crossings: n } = layeredCards(g, steps, edges, e => dependentFirst(e).reverse(), (l, c) => [
+    l === 0 ? "SELECTED" : l < 0 ? (l === -1 ? "← IT RESTS ON" : `← ${-l} STEPS BACK`) : (l === 1 ? "RESTS ON IT →" : `${l} STEPS ON →`),
+    "#6b6f78", l === 0 ? "" : `${c} node${c === 1 ? "" : "s"}` + (more.get(l) ? `, +${more.get(l)} more not drawn` : "")]);
+  svg.setAttribute("data-crossings", n);
+  const { fit, whole } = cardsFit(svg, g, P.get(S.sel));
+  toolbar(view, [["Fit", fit], ["Whole drawing", whole]], depthSelect());
+  hint(`Focus on ${S.sel}: to the left, what it rests on (what it requires or awaits, its satisfiers, the threats against it and their defenders, its evidence); to the right, what rests on it. ${n} link${n === 1 ? "" : "s"} cross.`);
 }
 function depthSelect() {
   const sel = document.createElement("select");

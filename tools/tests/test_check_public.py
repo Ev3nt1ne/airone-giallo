@@ -218,6 +218,24 @@ def test_a_clean_staged_tree_passes_and_says_what_it_checked(tmp_path):
 
 
 @needs_gitleaks
+@pytest.mark.parametrize("sides", ["\ufeff" + SIDES, SIDES.replace("\n", "\r\n"),
+                                   "\ufeff# the sides\r\n" + SIDES.replace("\n", "\r\n")])
+def test_the_sides_file_is_read_whatever_its_bom_and_line_ends(tmp_path, sides):
+    """Saved by an editor that writes a byte-order mark or CRLF ends, the allow-list says what it said: the gate reads
+    it as it reads the markers file."""
+    _, public = pair(tmp_path, sides=sides)
+    rc, out = gate(public, "--staged")
+    assert rc == 0 and "declared public: 3 of 3" in out, out
+
+
+def test_a_sides_file_that_is_not_utf8_is_a_usage_error_naming_the_file(tmp_path):
+    _, public = pair(tmp_path)
+    (tmp_path / "larder" / "public-paths.txt").write_bytes(b"public app/\npublic caf\xe9/\n")
+    rc, out = gate(public, "--staged")
+    assert rc == 2 and "public-paths.txt: not UTF-8" in out and "Traceback" not in out, out
+
+
+@needs_gitleaks
 def test_an_undeclared_file_stops_the_gate(tmp_path):
     _, public = pair(tmp_path)
     put(public, "notes/todo.md", "later\n")

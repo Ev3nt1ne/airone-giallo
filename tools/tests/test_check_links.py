@@ -3,9 +3,12 @@ forms."""
 
 import contextlib
 import io
+import shlex
+
+import pytest
 
 import check_links as cl
-from conftest import run_tool
+from conftest import Repo, run_tool
 
 FM = "---\ntitle: x\n---\n\n"
 
@@ -223,6 +226,50 @@ def test_a_submodule_declared_but_not_yet_committed_is_read(repo):
     only(errors, "pub/docs/a.md", "dead link gone.md")
 
 
+@pytest.mark.parametrize("ignored", [True, False], ids=["ignored", "untracked"])
+def test_a_nested_repository_that_is_no_submodule_is_named_as_not_read(repo, ignored):
+    """Its files are in no listing of the workspace, so the check cannot read them: it says so, and how to check them,
+    while a link into it stays dead, as it is in every other clone."""
+    repo.write({"README.md": "See [the notes](sub/x.md).\n"} | ({".gitignore": "sub/\n"} if ignored else {})).commit()
+    inner = Repo(repo.root / "sub")
+    inner.write({"x.md": "[gone](gone.md)\n"}).commit()
+    code, errors, warnings, _ = check(repo)
+    assert code == 1
+    only(errors, "README.md:1", "present here, but not tracked")
+    only(warnings, "sub/", "not a submodule", "none of its files is read", f"check-links --root {repo.root / 'sub'}")
+
+
+def test_the_command_named_for_an_unread_repository_runs_from_where_the_check_ran(repo):
+    """The check is often run with --root from somewhere else: the command it names checks the nested repository
+    from there too."""
+    repo.write({".gitignore": "sub/\n", "a.md": "# A\n"}).commit()
+    Repo(repo.root / "sub").write({"x.md": "[gone](gone.md)\n"}).commit()
+    elsewhere = repo.root.parent
+    code, out, err = run_tool("check_links", "--root", str(repo.root), cwd=elsewhere)
+    assert code == 0, out + err
+    named = next(line for line in out.splitlines() if "check it on its own: " in line).split("check it on its own: ")[1]
+    words = shlex.split(named)
+    assert words[:2] == ["check-links", "--root"], named
+    code, out, err = run_tool("check_links", *words[1:], cwd=elsewhere)
+    assert code == 1 and "error: x.md:1: dead link gone.md" in out, out + err
+
+
+def test_a_worktree_of_the_same_repository_nested_in_it_is_not_named(repo):
+    repo.write({".gitignore": "trees/\n", "a.md": "# A\n"}).commit()
+    repo.git("worktree", "add", "-q", "trees/side")
+    code, errors, warnings, _ = check(repo)
+    assert (code, errors, warnings) == (0, [], [])
+
+
+def test_a_repository_nested_in_a_submodule_is_named_with_its_whole_path(repo):
+    repo.write({"a.md": "# A\n"}).commit()
+    pub = repo.nest("pub", {"docs/a.md": "# A\n", ".gitignore": "lib/\n"})
+    Repo(pub.root / "lib").write({"README.md": "# Lib\n"}).commit()
+    code, errors, warnings, _ = check(repo)
+    assert code == 0 and errors == []
+    only(warnings, "pub/lib/", f"check-links --root {repo.root / 'pub' / 'lib'}")
+
+
 def test_the_command_takes_the_public_folder_and_the_cut(repo):
     repo.nest("pub", {"docs/a.md": "[status](../../ai-docs/status.md)\n"})
     repo.write({"ai-docs/status.md": "# S\n"}).commit()
@@ -242,6 +289,14 @@ def test_bad_arguments_exit_two(repo, tmp_path):
     outside.mkdir()
     code, _, err = run_tool("check_links", cwd=outside)
     assert code == 2 and "not inside a git repository" in err
+
+
+def test_a_root_that_is_no_folder_exits_two_and_names_it(repo, tmp_path):
+    repo.write({"a.md": "# A\n"}).commit()
+    (tmp_path / "a-file").write_text("not a folder\n")
+    for gone in (tmp_path / "missing", tmp_path / "a-file"):
+        code, out, err = run_tool("check_links", "--root", str(gone), cwd=repo.root)
+        assert code == 2 and err.strip() == f"{gone}: no such folder" and out == "", (code, out, err)
 
 
 def test_the_slug_follows_the_forges(repo):

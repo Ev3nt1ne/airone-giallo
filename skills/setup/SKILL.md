@@ -11,7 +11,8 @@ is copied into the project: what stays there is what the script writes. Each rul
 
 ## 1. Before asking anything
 
-- **Start on a clean tree.** `git status` must be empty in the owner's repository before the dry run. Afterwards it
+- **Start on a clean tree.** `git status` must be empty in the owner's repository before the dry run; when the
+  history is published or kept private (B2), the script refuses a repository that is not. Afterwards it
   shows exactly what the setup added, and `git stash -u` or a checkout undoes it. *An install mixed into uncommitted
   work cannot be reviewed or reverted on its own.*
 - **Read the repository first, and ask only what it cannot answer.** Look for an existing `AGENTS.md`, `CLAUDE.md`,
@@ -26,8 +27,8 @@ is copied into the project: what stays there is what the script writes. Each rul
   declared public move into it, with the ignored entries declared `local`; everything else, the history included,
   stays. *A history once published cannot be called back, and a folder that keeps its path keeps every tool, record and
   session that knows it.* The whole split runs in one session started in the owner's folder, which never moves.
-- **When the whole history may be public (B2), the owner's folder moves, whole, into a new workspace, and the move is
-  the setup's last act.** The workspace, `<folder>-nido` beside it, is a new private repository, and the folder becomes its public side,
+- **When the whole history may be public (B2), the owner's folder moves, whole, into a new workspace, and the move,
+  with the two commits after it, is the setup's last act.** The workspace, `<folder>-nido` beside it, is a new private repository, and the folder becomes its public side,
   registered as a submodule where it is: one copy, with its ignored files (dependencies, `.env` files) kept. *A clone
   carries only committed files, and leaves a second copy beside the first that drifts from it unseen.* The whole setup
   runs in one session started in the owner's folder; the folder moves after the real run and the checks, with the
@@ -258,10 +259,12 @@ Both runs find the folder where it is: the real run writes the public side into 
 `<folder>-nido`, as they must be once the folder has moved in:
 
 1. The dry run, which writes nothing. Its first line says so; in the two-repository form the move, done last, and the
-   new workspace follow, each a short line with its explanation below it. Then each repository has its own section, the
-   owner's first: the files it already has, each line starting with what the real run does to it (`BACKUP`, `REPLACE`,
-   `APPEND`, `REMOVE`, `MOVE`, `KEEP`), and the new files, `CREATE`, grouped by folder. Last, in a section of its own,
-   the lines of `carry`, which the session carries over after the run:
+   new workspace follow, each a short line with its explanation below it, and when the history is published
+   `HISTORY`, what goes public with the folder: its commits, branches, tags, replace refs and other refs. Then each
+   repository has its own section, the owner's first: the files it already has, each line starting with what the real
+   run does to it (`BACKUP`, `REPLACE`, `APPEND`, `REMOVE`, `MOVE`, `KEEP`), with `LISTED` for each link of the owner's
+   documents to a file the run removes or moves, and the new files, `CREATE`, grouped by folder. Last, in a section of
+   its own, the lines of `carry`, which the session carries over after the run:
 
    ```sh
    python3 <airone-giallo>/skills/setup/scaffold.py --answers ANSWERS.json --target <root> --dry-run
@@ -308,9 +311,13 @@ no new workspace and no move of the folder: the script does every deterministic 
    is an obstacle like any other. On any obstacle it lists them all,
    changes nothing and exits non-zero; once the owner has dealt with them, it is run again. A run stopped between an
    act and its record is settled from the disk: the thing is whole at its old place, whole at its new one, or an
-   obstacle named as such. The undo then compares the tree with the state recorded before the run, every file by its
-   content hash and mode except under the `local` entries, compared by name, size and time; every folder; the index
-   by its entries; and the status; and its last line says so. A
+   obstacle named as such. The index is the one thing the undo does not check after such a stop: a run stopped while
+   it stages leaves an index its record cannot tell from one changed since, so the undo puts back the index kept
+   before the run whatever it holds then, and what was staged or unstaged after the stop is undone in the index,
+   never in the files. *Staging is one git command the run cannot record halfway, and the run starts from a clean
+   tree, so the index kept before it is the one the owner had.* The undo then compares the tree with the state
+   recorded before the run, every file by its content hash and mode except under the `local` entries, compared by
+   name, size and time; every folder; the index by its entries; and the status; and its last line says so. A
    private document whose link to the code the move changed is listed for the session, never a stop: it now links to
    `<public_dir>/…`, a private-to-public link.
 4. **The gate's report goes to the owner whole, and the first commit waits for their yes**, given after reading it:
@@ -430,22 +437,30 @@ with its why where it is not obvious, and each a choice until the owner confirms
 not what the agent made of them, and a choice nobody lists is a decision nobody took.*
 
 Then propose a local commit of what was installed, by the project's own commit rules: in the two-repository form one in
-the public repository first, in the folder, and the workspace's after the move, with the updated gitlink, *so the
-gitlink names a commit that exists.* The public commit removes the old instruction file; its earlier versions stay in
-that repository's history, which the owner should know before anything is pushed. Anything outward follows the answer to
-C2. When the history stays private the two commits are the script's (`--first-commit`, §3), after the gate and the
-owner's yes; the checks above then run from the owner's folder, which is the workspace, and the links across both
-repositories have already been checked by the real run. Nothing moves afterwards.
+the public repository first and the workspace's after it, with the updated gitlink, *so the gitlink names a commit that
+exists.* When the whole history may be public, both are made after the move and after the link check across both
+repositories (below). *A public commit made before the check that can stop it is one more commit in a history that
+becomes public.* First fix, with the owner, each link the run reported `LISTED`. *The script never edits the owner's
+documents, so a link it leaves dead stays dead until a session fixes it.* The public commit removes the old instruction
+file; its earlier versions stay in that repository's history, which the owner should know before anything is pushed.
+Anything outward follows the answer to C2. When the history stays private the two commits are the script's
+(`--first-commit`, §3), after the gate and the owner's yes; the checks above then run from the owner's folder, which
+is the workspace, and the links across both repositories have already been checked by the real run. Nothing moves
+afterwards.
 
-**In the two-repository form the move comes last** when the whole history may be public, with the owner's yes, once the checks, the choices and the public
-commit are done. Before the yes, say plainly that the folder's path changes from `<folder>` to `<folder>-nido/<folder>`,
-that the editor, scripts and Claude Code's per-path memory do not follow, and that moving the folder back undoes it.
-Then, with absolute paths only (`<dir>` the folder's parent), since the session's own folder is the one that moves:
+**In the two-repository form the move and the two commits come last** when the whole history may be public, with the
+owner's yes, once the checks, the choices and the fixes of the listed links are done. Before the yes, say plainly that
+the folder's path changes from `<folder>` to `<folder>-nido/<folder>`, that the editor, scripts and Claude Code's
+per-path memory do not follow, and that moving the folder back undoes it. Then, with absolute paths only (`<dir>` the
+folder's parent), since the session's own folder is the one that moves:
 
 ```sh
 mv <dir>/<folder> <dir>/<folder>-nido/<folder>
-git -C <dir>/<folder>-nido submodule add <its remote URL, or ./<folder> without one> <folder>
+git -C <dir>/<folder>-nido config -f .gitmodules submodule.<folder>.path <folder>
 check-links --root <dir>/<folder>-nido --public <folder> --cut <cut>
+git -C <dir>/<folder>-nido/<folder> add -A
+git -C <dir>/<folder>-nido/<folder> commit -m "Install Airone Giallo"
+git -C <dir>/<folder>-nido submodule add <its remote URL, or ./<folder> without one> <folder>
 git -C <dir>/<folder>-nido add -A
 git -C <dir>/<folder>-nido commit -m "Install Airone Giallo; add <folder> as a submodule"
 git -C <dir>/<folder>-nido status --short
@@ -453,10 +468,13 @@ git -C <dir>/<folder>-nido status --short
 
 `git submodule add` on a path that already holds a repository adopts it where it is ("Adding existing repo"); never
 `git submodule absorbgitdirs`, which moves the folder's `.git` into the workspace. *With its `.git` inside, the folder
-is still a repository of its own, so moving it back undoes the move.* A link check that reports errors stops there,
-before the commit, and the errors go to the owner. Nothing after these commands needs the session: close by giving the
-owner the new path, `<folder>-nido/<folder>`, and telling them to open the next session at `<folder>-nido`. *The editor,
-scripts and Claude Code's per-path memory still point at the old path, where nothing is left.*
+is still a repository of its own, so moving it back undoes the move.* The `.gitmodules` line declares the folder
+before any commit, so the link check reads it as the public repository, and `git submodule add` comes after the public
+commit. *`git submodule add` needs a commit in the folder, and a folder with no commit yet would stop it with the
+folder already moved.* A link check that reports errors stops there, before either commit, and the errors go to the
+owner. Nothing after these commands needs the session: close by giving the owner the new path,
+`<folder>-nido/<folder>`, and telling them to open the next session at `<folder>-nido`. *The editor, scripts and Claude
+Code's per-path memory still point at the old path, where nothing is left.*
 
 ## 5. What the script does not do
 

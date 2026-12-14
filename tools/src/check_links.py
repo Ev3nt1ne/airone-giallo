@@ -8,7 +8,8 @@ hold the documents to the ladder and its archive.
     python3 check_links.py ...               from the clone, without installing
 
 The tracked tree is what `git ls-files` lists at the repository's top, with the files of every nested repository (a
-submodule, as the two-repository form nests the public one) under its folder. A link resolves when its target is a
+submodule, as the two-repository form nests the public one) under its folder; a nested repository that is ignored or
+untracked and not a submodule is named in a warning, its files not read. A link resolves when its target is a
 tracked file, or a folder holding one: a file present here but not tracked is a dead link in every other clone. A
 link starting with `/` is read from the top of the repository holding the file. An anchor is checked when the target
 is a Markdown file: it must be a heading's anchor, as forges make them, or an HTML id.
@@ -32,8 +33,10 @@ import argparse
 import fnmatch
 import posixpath
 import re
+import shlex
 import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import airone_tree as at
 
@@ -262,6 +265,11 @@ def exempted(path, patterns):
 def check(root, ladder=None, archive_dirs=None, exempt=()):
     tree = Tree(root, ladder, archive_dirs)
     report = Report()
+    # The command names the folder by its whole path, so it runs from wherever this check was run.
+    for folder in at.unread(root, tree.subs):
+        report.warnings.append(f"{folder}/: a repository nested here, ignored or untracked and not a submodule, so "
+                               f"none of its files is read; check it on its own: check-links --root "
+                               f"{shlex.quote(str(Path(root) / folder))}")
     for src in tree.files:
         if src.lower().endswith((".md", ".markdown")) and not exempted(src, exempt):
             report.files += 1

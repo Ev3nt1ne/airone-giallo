@@ -10,6 +10,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -346,9 +347,9 @@ def test_the_two_repository_form_refuses_without_the_public_repository(tmp_path,
     missing = project(tmp_path, "missing")
     git("init", "-q", cwd=missing)
     rc, out = install(missing, answers, capsys=capsys)
-    # The refusal says how the owner's folder comes in: moved whole, then registered where it is.
-    assert rc == 1 and "REFUSED" in out and "mv <the folder> inkwell" in out
-    assert "git submodule add <its URL, or ./inkwell without one> inkwell" in out
+    # The refusal says how the owner's folder comes in: moved whole, then declared where it is.
+    assert rc == 1 and "REFUSED" in out and f"`mv <the folder> {missing / 'inkwell'}`" in out
+    assert f"`git -C {missing} submodule add <its URL, or ./inkwell without one> inkwell`" in out
     assert tree(missing) == {}
     # A plain folder of the workspace is not a repository of its own.
     plain = project(tmp_path, "plain")
@@ -363,14 +364,59 @@ def test_the_two_repository_form_refuses_without_the_public_repository(tmp_path,
     (nested / "inkwell").mkdir()
     git("init", "-q", cwd=nested / "inkwell")
     rc, out = install(nested, answers, capsys=capsys)
-    assert rc == 1 and "not a submodule of this workspace" in out and "git submodule add" in out
+    assert rc == 1 and "not a submodule of this workspace" in out
+    assert f"`git -C {nested} config -f .gitmodules submodule.inkwell.path inkwell`" in out
     assert tree(nested) == {}
     assert tree(plain) == {}
     # The dry run still shows the tree, and says the real run would stop.
     rc, out = install(missing, answers, "--dry-run", capsys=capsys)
     assert rc == 1 and "docs/ (README, glossary, invariants)" in section(out, "Your repository:")
-    assert "the real run would stop here" in out and "mv <the folder> inkwell" in out
+    assert "the real run would stop here" in out and f"`mv <the folder> {missing / 'inkwell'}`" in out
     assert tree(missing) == {}
+
+
+@needs_git
+def test_the_refusals_advice_brings_a_folder_with_no_commit_in_place(tmp_path, capsys):
+    """The refusal's advice, followed word for word for a folder with no commit yet: the move and the declaration in
+    `.gitmodules` before the real run, then the link check, the public commit, and `git submodule add` last, since it
+    needs a commit in the folder."""
+    answers = dict(MINIMAL, cut="plan")
+    nido = project(tmp_path, "nido")
+    git("init", "-q", cwd=nido)
+    source = project(tmp_path, "inkwell-before")
+    git("init", "-q", cwd=source)
+    (source / "app.py").write_text("x = 1\n")
+    rc, out = install(nido, answers, capsys=capsys)
+    assert rc == 1 and "REFUSED" in out and tree(nido) == {}, out
+    refusal = next(ln for ln in out.splitlines() if ln.startswith("REFUSED"))
+    advice = re.findall(r"`([^`]+)`", refusal)
+    folder = str(nido / "inkwell")
+    filled = [c.replace("<the folder>", str(source)).replace("<its URL, or ./inkwell without one>", "./inkwell")
+              for c in advice]
+    commands = [shlex.split(c) for c in filled]
+    # The order the advice gives: move, declare, the real run, check, the public commit, then the submodule.
+    kinds = [w[0] if w[0] != "git" else " ".join(w[3:5]) for w in commands]
+    assert kinds == ["mv", "config -f", "check-links", "add -A", "commit -m", "submodule add", "add -A",
+                     "commit -m"], refusal
+    run = commands.index(next(w for w in commands if w[0] == "check-links"))
+    for words in commands[:run]:
+        done = run_the_skills_command(words, tmp_path)
+        assert done.returncode == 0, (words, done.stdout + done.stderr)
+    rc, out = install(nido, answers, capsys=capsys)
+    assert rc == 0 and (nido / "inkwell" / "docs" / "invariants.md").is_file(), out
+    head = None
+    for words in commands[run:]:
+        done = run_the_skills_command(words, tmp_path)
+        assert done.returncode == 0, (words, done.stdout + done.stderr)
+        if words[0] == "check-links":
+            assert "0 error(s)" in done.stdout and "warning:" not in done.stdout, done.stdout
+        if words[2] == folder and words[3] == "commit":
+            head = git("rev-parse", "HEAD", cwd=nido / "inkwell").stdout.strip()
+        if "submodule" in words:
+            assert "Adding existing repo at 'inkwell'" in done.stdout + done.stderr, done
+    assert git("status", "--short", cwd=nido).stdout == ""
+    assert git("status", "--short", cwd=nido / "inkwell").stdout == ""
+    assert git("ls-tree", "HEAD", "inkwell", cwd=nido).stdout.split()[2] == head
 
 
 @needs_git
@@ -920,26 +966,56 @@ def test_a_backup_is_never_written_over(tmp_path, capsys):
     assert tree(folder) == before
 
 
+def the_skills_move_commands(parent, folder, cut):
+    """The commands of the skill's last block, the move and what follows it, as a session runs them: the placeholders
+    filled for a folder `folder` in `parent` with no remote, each command split into its words."""
+    text = (HERE.parent / "SKILL.md").read_text(encoding="utf-8")
+    last = text[text.index("**In the two-repository form the move and the two commits come last**"):text.index("## 5.")]
+    block = re.search(r"```sh\n(.*?)```", last, re.S).group(1)
+    block = block.replace("<its remote URL, or ./<folder> without one>", f"./{folder}")
+    block = block.replace("<dir>", str(parent)).replace("<folder>", folder).replace("<cut>", cut)
+    assert "<" not in block, block
+    return [shlex.split(line) for line in block.splitlines() if line.strip()]
+
+
+def run_the_skills_command(words, cwd):
+    """One command of the skill's block: `mv` and `check-links` by their equivalents here, git as it is, with an
+    identity for the commits."""
+    if words[0] == "mv":
+        shutil.move(words[1], words[2])
+        return subprocess.CompletedProcess(words, 0, "", "")
+    if words[0] == "check-links":
+        words = [sys.executable, str(sc.REPO / "tools" / "src" / "check_links.py"), *words[1:]]
+    who = {"GIT_AUTHOR_NAME": "Agent", "GIT_AUTHOR_EMAIL": "agent@example.com", "GIT_COMMITTER_NAME": "Agent",
+           "GIT_COMMITTER_EMAIL": "agent@example.com"}
+    return subprocess.run(words, cwd=cwd, capture_output=True, text=True, env={**os.environ, **who})
+
+
 @needs_git
-def test_the_two_repository_setup_runs_where_the_folder_is_and_the_move_comes_last(tmp_path, capsys):
+@pytest.mark.parametrize("committed", [True, False], ids=["with-commits", "no-commit-yet"])
+def test_the_two_repository_setup_runs_where_the_folder_is_and_the_move_comes_last(tmp_path, capsys, committed):
     """The ruled order, as one session started in the owner's folder would run it: the dry run, the workspace, the real
-    run and the public commit while the folder is where it was; then only commands with absolute paths: the move, the
-    registration in place, the workspace's commit."""
+    run and the checks while the folder is where it was; then the skill's own block, commands with absolute paths
+    only: the move, the declaration in place, the link check across both repositories, and only then the public commit
+    and the workspace's. A folder with no commit yet goes the same way: no command needs a commit made before the
+    link check."""
     who = ("-c", "user.email=agent@example.com", "-c", "user.name=Agent")
     source = project(tmp_path, "notes")
     git("init", "-q", cwd=source)
     (source / ".gitignore").write_text("node_modules/\n")
     (source / "CLAUDE.md").write_text(OLD_FILE)
     (source / "app.py").write_text("x = 1\n")
-    assert git("add", "-A", cwd=source).returncode == 0
-    assert git(*who, "commit", "-qm", "the project", cwd=source).returncode == 0
+    if committed:
+        assert git("add", "-A", cwd=source).returncode == 0
+        assert git(*who, "commit", "-qm", "the project", cwd=source).returncode == 0
     (source / "node_modules").mkdir()
     (source / "node_modules" / "x").write_text("a dependency\n")
     before = tree(source)
     nido = tmp_path / "notes-nido"
     answers = dict(MINIMAL, cut="plan", status=True, families=FAMILIES, handoff=True, move_from=str(source),
-                   history="publish",
                    carry=['"Commands" → ai-docs/guides/', '"Style" → AGENTS.md'])
+    if committed:
+        answers["history"] = "publish"
     rc, out = install(nido, answers, "--dry-run", capsys=capsys)
     assert rc == 0 and tree(source) == before and not nido.exists(), out
     lines = out.splitlines()
@@ -968,15 +1044,26 @@ def test_the_two_repository_setup_runs_where_the_folder_is_and_the_move_comes_la
     assert ("Finish carrying over the old instruction file from the backup of the old CLAUDE.md in the archive, each "
             'part to the place confirmed at setup, and delete each line here once its part is carried: "Commands" → '
             'ai-docs/guides/; "Style" → AGENTS.md.') in state, state
-    # The public commit, in the folder; then the move and what follows it, with absolute paths only.
+    # The checks stage what the script wrote; then the move and what follows it, with absolute paths only: the link
+    # check across both repositories before either commit, so a link it stops on costs no public commit.
     assert git("add", "-A", cwd=source).returncode == 0
-    assert git(*who, "commit", "-qm", "Install Airone Giallo", cwd=source).returncode == 0
-    head = git("rev-parse", "HEAD", cwd=source).stdout.strip()
-    shutil.move(str(source), str(nido / "notes"))
-    added = git("-C", str(nido), "submodule", "add", "./notes", "notes", cwd=tmp_path)
-    assert added.returncode == 0 and "Adding existing repo at 'notes'" in added.stdout + added.stderr, added
-    assert git("-C", str(nido), "add", "-A", cwd=tmp_path).returncode == 0
-    assert git(*who, "-C", str(nido), "commit", "-qm", "Install Airone Giallo; add notes", cwd=tmp_path).returncode == 0
+    old_head = git("rev-parse", "HEAD", cwd=source).stdout.strip() if committed else None
+    commands = the_skills_move_commands(tmp_path, "notes", "plan")
+    assert commands[0][0] == "mv" and any(words[0] == "check-links" for words in commands), commands
+    head = None
+    for words in commands:
+        if words[0] == "check-links":
+            # No public commit exists yet that the check could have to call back.
+            now = git("-C", str(nido / "notes"), "rev-parse", "-q", "--verify", "HEAD", cwd=tmp_path).stdout.strip()
+            assert now == (old_head or ""), (now, old_head)
+        done = run_the_skills_command(words, tmp_path)
+        assert done.returncode == 0, (words, done.stdout + done.stderr)
+        if words[0] == "check-links":
+            assert "0 error(s)" in done.stdout and "warning:" not in done.stdout, done.stdout
+        if words[:2] == ["git", "-C"] and words[2] == str(nido / "notes") and words[3] == "commit":
+            head = git("-C", str(nido / "notes"), "rev-parse", "HEAD", cwd=tmp_path).stdout.strip()
+        if "submodule" in words:
+            assert "Adding existing repo at 'notes'" in done.stdout + done.stderr, done
     # Both repositories clean, the gitlink at the public commit, the ignored file kept, every check clean.
     assert git("-C", str(nido), "status", "--short", cwd=tmp_path).stdout == ""
     assert git("-C", str(nido / "notes"), "status", "--short", cwd=tmp_path).stdout == ""
@@ -989,6 +1076,191 @@ def test_the_two_repository_setup_runs_where_the_folder_is_and_the_move_comes_la
         proc = subprocess.run([sys.executable, str(tools / script), *args], cwd=nido, capture_output=True, text=True)
         assert proc.returncode == 0 and "0 error(s)" in proc.stdout, (script, args, proc.stdout + proc.stderr)
         assert "warning:" not in proc.stdout, (script, proc.stdout)
+
+
+def published_folder(tmp_path):
+    """The owner's folder with one commit and an ignored dependency, and the answers that publish its history: (the
+    folder, the workspace's path, the answers)."""
+    who = ("-c", "user.email=agent@example.com", "-c", "user.name=Agent")
+    source = project(tmp_path, "notes")
+    git("init", "-q", cwd=source)
+    (source / ".gitignore").write_text("node_modules/\n")
+    (source / "app.py").write_text("x = 1\n")
+    assert git("add", "-A", cwd=source).returncode == 0
+    assert git(*who, "commit", "-qm", "the project", cwd=source).returncode == 0
+    (source / "node_modules").mkdir()
+    (source / "node_modules" / "x").write_text("a dependency\n")
+    answers = dict(MINIMAL, cut="plan", status=True, families=FAMILIES, handoff=True, move_from=str(source),
+                   history="publish")
+    return source, tmp_path / "notes-nido", answers
+
+
+@needs_git
+@pytest.mark.parametrize("change", ["untracked", "modified", "staged", "renamed"])
+@pytest.mark.parametrize("moved", [False, True], ids=["before-the-move", "after-the-move"])
+def test_a_folder_whose_history_is_published_must_be_clean(tmp_path, capsys, change, moved):
+    """The setup's commit in the public folder would carry the owner's uncommitted work into the history that is
+    published: the dry run says the real run would stop, and the real run stops before writing anything."""
+    source, nido, answers = published_folder(tmp_path)
+    {"untracked": lambda: (source / "draft.md").write_text("half a thought\n"),
+     "modified": lambda: (source / "app.py").write_text("x = 2\n"),
+     "staged": lambda: ((source / "app.py").write_text("x = 3\n"), git("add", "app.py", cwd=source)),
+     "renamed": lambda: git("mv", "app.py", "application.py", cwd=source)}[change]()
+    assert git("init", "-q", str(nido), cwd=tmp_path).returncode == 0
+    folder = source
+    if moved:
+        folder = nido / "notes"
+        shutil.move(str(source), str(folder))
+        assert git("-C", str(nido), "submodule", "add", "./notes", "notes", cwd=tmp_path).returncode == 0
+    rc, out = install(nido, answers, "--dry-run", capsys=capsys)
+    assert rc == 1 and "REFUSED  the real run would stop here" in out and "uncommitted changes" in out, out
+    # Each change named once, by its whole path; a rename by the name it now has.
+    named = {"untracked": "draft.md", "modified": "app.py", "staged": "app.py", "renamed": "application.py"}[change]
+    assert f"uncommitted changes ({named}):" in out, out
+    before, workspace_before = tree(folder), tree(nido)
+    rc, out = install(nido, answers, capsys=capsys)
+    assert rc == 1 and "REFUSED" in out and "uncommitted changes" in out and "Nothing was written" in out, out
+    assert tree(folder) == before and tree(nido) == workspace_before
+
+
+@needs_git
+def test_the_links_the_run_breaks_are_listed_in_the_dry_run_and_the_real_run(tmp_path, capsys):
+    """The two-repository form removes the folder's old instruction files and moves the agent tool's files to the
+    workspace: every link of the folder's own documents to one of them is listed, with its line, and stops nothing."""
+    who = ("-c", "user.email=agent@example.com", "-c", "user.name=Agent")
+    source, nido, answers = published_folder(tmp_path)
+    (source / "AGENTS.md").write_text("# Rules\n\nold rules\n")
+    (source / ".claude").mkdir()
+    (source / ".claude" / "settings.json").write_text("{}\n")
+    (source / "README.md").write_text("# Notes\n\nHow we work: [the rules](AGENTS.md#rules).\n\n"
+                                      "```md\n[not a link](AGENTS.md)\n```\n\n[the settings](/.claude/settings.json)\n"
+                                      "[the code](app.py)\n")
+    (source / "docs").mkdir()
+    (source / "docs" / "howto.md").write_text("# How to\n\nSee [rules][r].\n\n[r]: ../AGENTS.md\n")
+    # Not listed: a link inside a file the run itself removes or moves, which nobody edits afterwards, and one inside
+    # the archive, which is never edited and whose dead links are information.
+    (source / "CLAUDE.md").write_text("# Notes\n\nSee [the rules](AGENTS.md).\n")
+    (source / ".claude" / "notes.md").write_text("# Tool notes\n\nSee [the rules](../AGENTS.md).\n")
+    (source / "archive").mkdir()
+    (source / "archive" / "old.md").write_text("# Old\n\nSee [the rules](../AGENTS.md).\n")
+    assert git("add", "-A", cwd=source).returncode == 0
+    assert git(*who, "commit", "-qm", "docs", cwd=source).returncode == 0
+    expected = [("README.md", "line 3 links to AGENTS.md#rules, and the run removes AGENTS.md"),
+                ("README.md", "line 9 links to /.claude/settings.json, and the run moves .claude/ to the "
+                              "workspace's root"),
+                ("docs/howto.md", "line 5 links to ../AGENTS.md, and the run removes AGENTS.md")]
+    for flags in (("--dry-run",), ()):
+        if not flags:
+            assert git("init", "-q", str(nido), cwd=tmp_path).returncode == 0
+        rc, out = install(nido, answers, *flags, capsys=capsys)
+        assert rc == 0, out
+        listed = [(path, detail) for st, path, detail in rows(out) if st == "LISTED"]
+        assert listed == expected, out
+        assert "dead once the run is done" in out, out
+
+
+@needs_git
+@pytest.mark.parametrize("handed", ["in-place", "moved-with-move-from-kept"])
+def test_the_history_answer_is_required_for_the_public_folder_handed_over_in_the_workspace(tmp_path, capsys, handed):
+    """The folder whose history would go public may already sit in the workspace, registered in place: its commits
+    ask for the history's direction as they do before the move, and nothing is written without the answer."""
+    source, nido, answers = published_folder(tmp_path)
+    del answers["history"]
+    if handed == "in-place":
+        del answers["move_from"]
+        answers["public_dir"] = "notes"
+    (source / "draft.md").write_text("half a thought\n")
+    assert git("init", "-q", str(nido), cwd=tmp_path).returncode == 0
+    shutil.move(str(source), str(nido / "notes"))
+    assert git("-C", str(nido), "submodule", "add", "./notes", "notes", cwd=tmp_path).returncode == 0
+    before = tree(nido)
+    for flags in (("--dry-run",), ()):
+        rc, _ = install(nido, answers, *flags)
+        printed = capsys.readouterr()
+        assert rc == 2, printed.out + printed.err
+        assert f"'history' is required: {nido / 'notes'} has commits" in printed.err, printed.err
+    assert tree(nido) == before
+
+
+def test_the_links_are_read_without_git_in_one_repository(tmp_path, capsys, monkeypatch):
+    """The one-repository form needs no git: the old `.claude/CLAUDE.md` it removes is still looked for in the links
+    of the project's documents, read from the folder."""
+    folder = project(tmp_path)
+    (folder / ".claude").mkdir()
+    (folder / ".claude" / "CLAUDE.md").write_text(OLD_FILE)
+    (folder / "README.md").write_text("# Inkwell\n\nThe [old rules](.claude/CLAUDE.md).\n")
+    path_of(monkeypatch, tmp_path / "bin")
+    for flags in (("--dry-run",), ()):
+        rc, out = install(folder, MINIMAL, *flags, capsys=capsys)
+        assert rc == 0, out
+        listed = [(path, detail) for st, path, detail in rows(out) if st == "LISTED"]
+        expected = ("README.md", "line 3 links to .claude/CLAUDE.md, and the run removes .claude/CLAUDE.md")
+        assert listed == [expected], out
+
+
+@needs_git
+@pytest.mark.parametrize("moved", [False, True], ids=["before-the-move", "after-the-move"])
+def test_the_dry_run_names_the_history_that_goes_public_with_the_folder(tmp_path, capsys, moved):
+    """Commits, branches, tags, replace refs and any other ref of the folder: what a push can publish once it is the
+    public side, counted and named in the dry run, the tags and the other refs by name."""
+    who = ("-c", "user.email=agent@example.com", "-c", "user.name=Agent")
+    source, nido, answers = published_folder(tmp_path)
+    assert git("branch", "side", cwd=source).returncode == 0
+    (source / "app.py").write_text("x = 2\n")
+    assert git(*who, "commit", "-qam", "second", cwd=source).returncode == 0
+    assert git("tag", "v1", "HEAD~1", cwd=source).returncode == 0
+    assert git(*who, "tag", "-a", "v2", "-m", "release", cwd=source).returncode == 0
+    assert git("replace", "HEAD", "side", cwd=source).returncode == 0
+    assert git("update-ref", "refs/notes/commits", "HEAD", cwd=source).returncode == 0
+    # A remote-tracking ref says what a remote holds, and a push of the folder's own refs sends none of it.
+    fetched = git(*who, "commit-tree", "-m", "someone else's", "HEAD^{tree}", cwd=source).stdout.strip()
+    assert git("update-ref", "refs/remotes/origin/theirs", fetched, cwd=source).returncode == 0
+    if moved:
+        assert git("init", "-q", str(nido), cwd=tmp_path).returncode == 0
+        shutil.move(str(source), str(nido / "notes"))
+        assert git("-C", str(nido), "submodule", "add", "./notes", "notes", cwd=tmp_path).returncode == 0
+    rc, out = install(nido, answers, "--dry-run", capsys=capsys)
+    assert rc == 0, out
+    lines = out.splitlines()
+    at = next(i for i, ln in enumerate(lines) if ln.startswith("HISTORY "))
+    assert lines[at] == "HISTORY  2 commits, 2 branches, 2 tags, 1 replace ref, 1 other ref   (public once pushed)", out
+    explained = " ".join(ln.strip() for ln in lines[at + 1:at + 4])
+    for part in ("every commit with its author, date and message", "tags: v1, v2", "other refs: refs/notes/commits",
+                 "a replace ref shows one commit in place of another, and pushed it publishes both"):
+        assert part in explained, (part, out)
+
+
+@needs_git
+def test_no_history_is_named_for_a_folder_that_is_not_a_repository_of_its_own(tmp_path, capsys):
+    """A folder inside another repository has no history of its own: the enclosing repository's is not what would go
+    public, so no HISTORY line names it, and the dry run says the real run would stop."""
+    who = ("-c", "user.email=agent@example.com", "-c", "user.name=Agent")
+    outer = project(tmp_path, "outer")
+    git("init", "-q", cwd=outer)
+    (outer / "notes").mkdir()
+    (outer / "notes" / "app.py").write_text("x = 1\n")
+    assert git("add", "-A", cwd=outer).returncode == 0
+    assert git(*who, "commit", "-qm", "the outer project", cwd=outer).returncode == 0
+    answers = dict(MINIMAL, cut="plan", status=True, families=FAMILIES, handoff=True,
+                   move_from=str(outer / "notes"), history="publish")
+    rc, out = install(tmp_path / "notes-nido", answers, "--dry-run", capsys=capsys)
+    assert rc == 1 and "is not a git work tree of its own" in out, out
+    assert "HISTORY" not in out, out
+
+
+@needs_git
+def test_a_history_kept_unnamed_when_nothing_is_published(tmp_path, capsys):
+    """A two-repository install of a folder with no history to publish names none."""
+    folder = workspace(tmp_path)
+    rc, out = install(folder, dict(MINIMAL, cut="plan"), "--dry-run", capsys=capsys)
+    assert rc == 0 and "HISTORY" not in out, out
+
+
+@needs_git
+def test_ignored_files_do_not_make_the_published_folder_unclean(tmp_path, capsys):
+    source, nido, answers = published_folder(tmp_path)
+    rc, out = install(nido, answers, "--dry-run", capsys=capsys)
+    assert rc == 0 and "uncommitted" not in out, out
 
 
 def test_a_second_run_stops_naming_the_taken_backup_and_what_to_do(tmp_path, capsys):
@@ -1387,14 +1659,25 @@ def test_the_skills_questions_are_labelled_and_every_reference_names_a_question_
                   "dropped: what no longer holds, with why", "elsewhere: a place the agent names, with why"):
         assert place in step, place
     assert "Never place as an invariant what the file does not state as one" in step
-    # The two-repository form moves the owner's folder whole, registered in place, as the setup's last act: one
-    # session, started in the folder, and nothing after the move but commands with absolute paths.
-    assert "moves, whole, into a new workspace, and the move is the setup's last act" in flat_text
+    # The two-repository form moves the owner's folder whole, registered in place, and the move with the two commits
+    # after it is the setup's last act: one session, started in the folder, and nothing after the move but commands
+    # with absolute paths.
+    assert ("moves, whole, into a new workspace, and the move, with the two commits after it, is the setup's last act"
+            in flat_text)
     assert "A Claude Code session is bound to the folder it started in" in flat_text
-    last = text[text.index("**In the two-repository form the move comes last**"):text.index("## 5.")]
+    last = text[text.index("**In the two-repository form the move and the two commits come last**"):text.index("## 5.")]
     commands = re.search(r"```sh\n(.*?)```", last, re.S).group(1).splitlines()
     assert commands[0] == "mv <dir>/<folder> <dir>/<folder>-nido/<folder>", commands
     assert all(c.startswith(("mv <dir>/", "git -C <dir>/", "check-links --root <dir>/")) for c in commands), commands
+    # The link check across both repositories comes before either commit, the public one first.
+    check = next(i for i, c in enumerate(commands) if c.startswith("check-links"))
+    commits = [i for i, c in enumerate(commands) if " commit " in c]
+    assert len(commits) == 2 and check < commits[0] and "<folder>-nido/<folder> commit" in commands[commits[0]], commands
+    # The folder is declared before the check, and registered only once it has a commit, which a new folder lacks.
+    declared = next(i for i, c in enumerate(commands) if "-f .gitmodules submodule.<folder>.path <folder>" in c)
+    added = next(i for i, c in enumerate(commands) if " submodule add " in c)
+    assert declared < check and commits[0] < added < commits[1], commands
+    assert "before either commit" in flat(last)
     assert "never `git submodule absorbgitdirs`" in flat_text
     assert "stale copy" not in text and "second clone" not in text
     assert "new session opened at" not in text and "ANSWERS.json and the prompt" not in text

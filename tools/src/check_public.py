@@ -121,8 +121,9 @@ class Sides:
 
     @classmethod
     def parse(cls, text, where=SIDES_FILE):
+        """The allow-list's text, a byte-order mark at its start dropped, its lines ending in LF or CRLF."""
         sides = cls()
-        for n, raw in enumerate(text.splitlines(), 1):
+        for n, raw in enumerate(text.removeprefix("\ufeff").splitlines(), 1):
             line = raw.strip()
             if not line or line.startswith("#"):
                 continue
@@ -259,6 +260,14 @@ def read_markers_file(path):
     """The markers file, read the one way the setup and the push gate read it."""
     try:
         return read_markers(Path(path).read_bytes(), str(path))
+    except UnicodeDecodeError as ex:
+        raise Usage(f"{path}: not UTF-8 ({ex.reason} at byte {ex.start}); save it as UTF-8") from None
+
+
+def read_sides_file(path):
+    """The allow-list file, read the one way the setup and the push gate read it, as the markers file is."""
+    try:
+        return Sides.parse(Path(path).read_bytes().decode("utf-8-sig"), str(path))
     except UnicodeDecodeError as ex:
         raise Usage(f"{path}: not UTF-8 ({ex.reason} at byte {ex.start}); save it as UTF-8") from None
 
@@ -820,7 +829,7 @@ def load_lists(root, args):
     for f in (sides_file, marks):
         if not f.is_file():
             raise Usage(f"{f} is not there: the private side keeps {SIDES_FILE} and {MARKERS_FILE}")
-    sides = Sides.parse(sides_file.read_text(encoding="utf-8"), str(sides_file))
+    sides = read_sides_file(sides_file)
     sides.old_email_ok = sides.old_email_ok or args.old_email_ok
     return sides, read_markers_file(marks), old_emails(private)
 

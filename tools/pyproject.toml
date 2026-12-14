@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "airone-tools"
-version = "0.1.0"
+version = "0.1.1"
 description = "Airone Giallo's checks and helpers for a project's documents and tests: the status file, the archive, dead links and the ladder, frontmatter, moving files with their references, a mutation round, the claims a change makes, and the gate before a public commit or push."
 readme = "README.md"
 license = {text = "MIT"}

@@ -198,6 +198,14 @@ Resolves every relative link and image in the tracked Markdown files, nested rep
 anchor (`#section`) against the target's headings as a forge makes them, or an HTML id. A link from `/` is read from
 the top of the repository holding the file. Links inside code and HTML comments are examples, not links.
 
+A nested repository is read when it is a submodule: a gitlink in the index, or a path `.gitmodules` declares. One
+that is ignored or untracked and not a submodule is in no listing, so its files are not read; the check names it in a
+warning, with the command that checks it on its own (`check-links --root <its whole path>`, so it runs from wherever
+the check ran), and a link into it stays dead,
+as it is in every other clone. A worktree of the repository it sits in is a copy, and is not named. Git lists an
+ignored or untracked folder without looking inside it, so a repository inside such a folder, itself no repository
+(`node_modules/a-package/`, say), is not named either.
+
 - **The archive** (`archive/` at each repository's top, or `--archive DIR`, repeatable): a dead link or anchor inside
   it is printed as `archived:` and counted, never an error. A live document citing a file inside it is a warning: the
   archive is cited as a category at most, its folder, its README or its log. The archive is not a rung, so it has no
@@ -326,7 +334,9 @@ superproject, or `--private-root`, or `--sides` and `--markers`):
   public name are refused, and so is a path holding a `.git` folder or the arrow. `setup FILE` is a file the setup
   wrote on the public side, one line per file, never a folder, and an explicit `private` rule wins over it. The
   longest matching path wins, and a path no rule covers is private. `old-email-ok yes` is the owner's yes to an
-  identity the old history used.
+  identity the old history used. A line starting with `#` is a comment. The file is read as the markers file is, as
+  UTF-8 with a byte-order mark at its start dropped and lines ending in LF or CRLF alike, by one function for the
+  setup and the gate.
 - **`public-markers.txt`**, the owner's words that must never be published, one a line. It is read as UTF-8, a
   byte-order mark at its start dropped and lines ending in LF or CRLF alike; each line is stripped of the whitespace
   around it, and every line left non-empty is a marker. The file has no comment syntax and no header, so a line

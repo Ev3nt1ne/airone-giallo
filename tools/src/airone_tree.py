@@ -29,7 +29,9 @@ def git(root, *args, check=False):
 
 
 def top(start="."):
-    """The top folder of the repository holding `start`."""
+    """The top folder of the repository holding `start`; Usage when `start` is not a folder, which git cannot run in."""
+    if not Path(start).is_dir():
+        raise Usage(f"{start}: no such folder")
     p = git(start, "rev-parse", "--show-toplevel")
     if p.returncode != 0:
         raise Usage(f"{Path(start).resolve()} is not inside a git repository")
@@ -49,6 +51,32 @@ def nested(root):
         for line in q.stdout.splitlines():
             found.add(line.split(" ", 1)[1].strip())
     return sorted(d.strip("/") for d in found if (root / d / ".git").exists())
+
+
+def unread(root, subs):
+    """The folders of the repositories nested in `root`, or in one of its nested repositories `subs`, that no listing
+    reaches: ignored or untracked, and not declared as submodules, so none of their files is read. A worktree of the
+    repository it sits in is a copy of that repository, not another, and is left out."""
+    def common_dir(folder):
+        """The git folder a repository shares with its worktrees; None when git cannot say, so nothing is left out."""
+        p = git(folder, "rev-parse", "--path-format=absolute", "--git-common-dir")
+        return p.stdout.strip() if p.returncode == 0 and p.stdout.strip() else None
+
+    found = []
+    for base in [""] + list(subs):
+        where = root / base if base else root
+        common = common_dir(where)
+        p = git(where, "ls-files", "-z", "--others", "--directory")
+        for entry in p.stdout.split("\0"):
+            folder = where / entry
+            if not entry.endswith("/") or not (folder / ".git").exists():
+                continue
+            if common is not None and common_dir(folder) == common:
+                continue
+            path = join(base, entry.rstrip("/"))
+            if path not in subs:
+                found.append(path)
+    return sorted(found)
 
 
 def tracked(root):

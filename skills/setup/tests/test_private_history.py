@@ -1006,6 +1006,35 @@ def test_the_first_commit_reads_the_markers_file_as_the_push_gate_does(tmp_path)
 
 
 @needs_gitleaks
+def test_the_first_commit_reads_the_sides_file_as_the_push_gate_does(tmp_path):
+    """A sides file saved again with a byte-order mark and CRLF ends after the real run, and staged again, says what
+    it said: the first commit goes through."""
+    env = home_env(make_home(tmp_path))
+    root = history_project(tmp_path, env)
+    assert scaffold(root, ANSWERS, env=env)[0] == 0
+    sides = root / "public-paths.txt"
+    sides.write_bytes(b"\xef\xbb\xbf" + sides.read_bytes().replace(b"\n", b"\r\n"))
+    git(root, "add", "public-paths.txt", env=env)
+    rc, out = scaffold(root, ANSWERS, "--first-commit", env=env)
+    assert rc == 0, out
+    assert git(root / "public", "rev-parse", "--verify", "-q", "HEAD", env=env).returncode == 0
+
+
+@needs_gitleaks
+@pytest.mark.parametrize("name", ["public-paths.txt", "public-markers.txt"])
+def test_a_list_the_first_commit_cannot_read_refuses_it_with_a_message(tmp_path, name):
+    env = home_env(make_home(tmp_path))
+    root = history_project(tmp_path, env)
+    assert scaffold(root, ANSWERS, env=env)[0] == 0
+    (root / name).write_bytes(b"public caf\xe9/\n")
+    git(root, "add", name, env=env)
+    rc, out = scaffold(root, ANSWERS, "--first-commit", env=env)
+    assert rc == 1 and f"{name}: not UTF-8" in out and "Nothing was committed" in out, out
+    assert "Traceback" not in out, out
+    assert git(root / "public", "rev-parse", "--verify", "-q", "HEAD", env=env).returncode != 0
+
+
+@needs_gitleaks
 def test_a_run_killed_while_staging_is_undone_and_says_so(tmp_path, monkeypatch):
     """Killed between the private repository's `git add` and the public one's: the index holds what the run staged,
     and its record does not say so yet."""

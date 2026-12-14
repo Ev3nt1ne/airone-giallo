@@ -11,10 +11,11 @@ defaults.
 The documents form a ladder (`doc-discipline` §1): 1 `docs/`, 2 `graph.yml`, 3 `plan/`, 4 `ai-docs/`, 5 the agent
 layer. The answer `cut` names the last public rung, and the form follows from it: `all` is one public repository,
 `none` one private repository, anything else two, the private workspace (the target) holding the public repository
-as a submodule folder. In the two-repository form the public rungs are written inside that folder, which the owner
-adds with `git submodule add` before the run; the script checks that it is a git work tree of its own and never runs
-`git submodule` itself. The archive is not a rung: each repository has its own, `archive/` at its top, on that
-repository's side, so a document archived stays where it was public or private.
+as a submodule folder. In the two-repository form the public rungs are written inside that folder, which is declared
+in the workspace's `.gitmodules` before its first commit and added with `git submodule add` after it; the script
+checks that it is a git work tree of its own and never runs `git submodule` itself. The archive is not a rung: each
+repository has its own, `archive/` at its top, on that repository's side, so a document archived stays where it was
+public or private.
 
 What it writes: at the workspace root the agent layer (AGENTS.md, CLAUDE.md, RATIONALE.md, local-machine.md, which is
 git-ignored) and the `.gitignore` (an allowlist in the two-repository form, a few appended lines otherwise); at the
@@ -999,11 +1000,18 @@ def missing_groups(path, groups):
     return [g for g in groups if any(ln not in have for ln in g if not ln.startswith("#"))]
 
 
-def public_folder_problem(target, folder):
+def public_folder_problem(target, folder, cut):
     """Why the public folder cannot take the public rungs, or None: it must be a git work tree of its own, declared as
-    a submodule of the workspace."""
-    add = (f"move the owner's folder in whole and register it in place first: mv <the folder> {folder}, then "
-           f"git submodule add <its URL, or ./{folder} without one> {folder}")
+    a submodule of the workspace. The advice declares it in .gitmodules before the run and leaves `git submodule add`
+    for after the public commit, since that command needs a commit in the folder."""
+    ws, pub = shlex.quote(str(target)), shlex.quote(str(target / folder))
+    add = (f"move the owner's folder in whole and declare it in place first: `mv <the folder> {pub}`, then "
+           f"`git -C {ws} config -f .gitmodules submodule.{folder}.path {folder}`; after the real run, "
+           f"`check-links --root {ws} --public {folder} --cut {cut}`, then `git -C {pub} add -A` and "
+           f"`git -C {pub} commit -m \"Install Airone Giallo\"`, and only then "
+           f"`git -C {ws} submodule add <its URL, or ./{folder} without one> {folder}`, which needs a commit in the "
+           f"folder, then `git -C {ws} add -A` and "
+           f"`git -C {ws} commit -m \"Install Airone Giallo; add {folder} as a submodule\"`")
     where = target / folder
     if not where.is_dir():
         return f"the public folder {folder}/ is not there; {add}"
@@ -1075,6 +1083,57 @@ def move_problem(source):
     if proc.returncode != 0 or Path(proc.stdout.strip()).resolve() != source:
         return f"{source} is not a git work tree of its own, so it cannot become the public repository"
     return None
+
+
+def links_broken(steps, lay, disk):
+    """The rows for the links of the owner's own Markdown documents that the run leaves dead: each link to an old
+    instruction file it removes, or to an agent tool's file it moves to the workspace's root. Listed, never a stop,
+    since the script never edits a file of the project's; read with the link checker's own parser."""
+    repo = lay.owner_repo
+    leaving = {}
+    for s in steps:
+        if s.remove or s.move_to:
+            rel = s.path[len(repo):]
+            leaving.setdefault(rel.rstrip("/"), f"the run removes {rel}" if s.remove else
+                               f"the run moves {rel} to the workspace's root")
+    if not leaving:
+        return []
+    at = tool("airone_tree")
+    root = disk(repo.rstrip("/"))
+    # The documents the owner has, tracked or not, ignored ones aside; a folder that is no repository, or a machine
+    # without git, read whole.
+    found = git_run(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard") \
+        if shutil.which("git") else None
+    files = zsplit(found.stdout) if found is not None and found.returncode == 0 else [
+        p.relative_to(root).as_posix() for p in root.rglob("*")
+        if p.is_file() and not any(part.startswith(".") for part in p.relative_to(root).parts)]
+
+    def gone(rel):
+        """The path of `leaving` that `rel` is or lies under, or None."""
+        return next((p for p in leaving if rel is not None and (rel.rstrip("/") == p or rel.startswith(p + "/"))),
+                    None)
+    rows = []
+    for f in sorted(files):
+        if not f.lower().endswith((".md", ".markdown")):
+            continue
+        # A file the run removes or moves away is edited by nobody afterwards, and the archive is never edited, its
+        # dead links information: neither has a link to fix.
+        if gone(f) is not None or f == ARCHIVE or f.startswith(ARCHIVE + "/"):
+            continue
+        try:
+            text = (root / f).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for link in at.links(text):
+            path = at.split_target(link.target)[0] if link.target and not at.is_external(link.target) else ""
+            if not path:
+                continue
+            reached = at.normal(path.lstrip("/")) if path.startswith("/") else \
+                at.join(str(PurePosixPath(f).parent), path)
+            hit = gone(reached)
+            if hit is not None:
+                rows.append(("LISTED", repo + f, f"line {link.line} links to {link.target}, and {leaving[hit]}", True))
+    return rows
 
 
 def shown(path):
@@ -1165,7 +1224,13 @@ def run(a, target, dry_run, force, out=None):
     # The real run needs the public folder in place; the dry run may come before the move, which it then shows.
     problem = None
     if lay.form == "two":
-        problem = move_problem(source) if source is not None else public_folder_problem(target, lay.public_dir)
+        problem = (move_problem(source) if source is not None
+                   else public_folder_problem(target, lay.public_dir, a["cut"]))
+        # The folder whose history is published must be clean: the setup's commit in it would carry the owner's
+        # uncommitted work into that history, and the install could not be reviewed or reverted on its own.
+        if problem is None and a["history"] == "publish":
+            problem = uncommitted_problem(source or target / lay.public_dir, "the setup's commit in it would "
+                                          "publish them with the install, in the history that becomes public")
     problem = problem or invariants_problem(a, ctx, disk)
     if problem and not dry_run:
         print(f"REFUSED  {problem}. Nothing was written.", file=out)
@@ -1198,8 +1263,10 @@ def run(a, target, dry_run, force, out=None):
               file=out)
         return 1
 
+    # Read before anything is removed or moved, so the dry run and the real run list the same links.
+    broken = links_broken(steps, lay, disk)
     rows, problems = execute(steps, disk, target, lay, dry_run, now)
-    return finish(a, lay, target, dry_run, source, problem, rows, problems, out)
+    return finish(a, lay, target, dry_run, source, problem, rows + broken, problems, out)
 
 
 def execute(steps, disk, target, lay, dry_run, now, track=None):
@@ -1324,11 +1391,51 @@ def execute(steps, disk, target, lay, dry_run, now, track=None):
     return rows, problems
 
 
+def plural(n, word):
+    return f"{n} {word}" + ("" if n == 1 else "es" if word.endswith(("sh", "ch")) else "s")
+
+
+def published_history(folder):
+    """(headline, explanation lines) of what a push can publish of the folder once it is the public side: its commits,
+    branches, tags, replace refs and other refs, remote-tracking refs aside; None when git cannot read it, or when the
+    folder is not the top of a repository of its own, whose history would be an enclosing repository's."""
+    top = git_run(folder, "rev-parse", "--show-toplevel")
+    if top.returncode != 0 or Path(top.stdout.strip()).resolve() != Path(folder).resolve():
+        return None
+    refs = git_run(folder, "for-each-ref", "--format=%(refname)")
+    commits = git_run(folder, "rev-list", "--count", "--exclude=refs/remotes/*", "--all")
+    if refs.returncode != 0 or commits.returncode != 0:
+        return None
+    kinds = {"branch": [], "tag": [], "replace ref": [], "other ref": []}
+    for ref in refs.stdout.split():
+        if ref.startswith("refs/remotes/"):
+            continue
+        kind = ("branch" if ref.startswith("refs/heads/") else "tag" if ref.startswith("refs/tags/") else
+                "replace ref" if ref.startswith("refs/replace/") else "other ref")
+        kinds[kind].append(ref)
+
+    def names(refs, strip=""):
+        shown_refs = [r.removeprefix(strip) for r in refs[:8]]
+        return ", ".join(shown_refs) + (f" and {len(refs) - 8} more" if len(refs) > 8 else "")
+    head = ", ".join([plural(int(commits.stdout.strip() or 0), "commit")] +
+                     [plural(len(v), k) for k, v in kinds.items() if v])
+    lines = ["every commit with its author, date and message"]
+    named = ([f"tags: {names(kinds['tag'], 'refs/tags/')}"] if kinds["tag"] else []) + \
+        ([f"other refs: {names(kinds['other ref'])}"] if kinds["other ref"] else [])
+    lines += ["; ".join(named)] if named else []
+    if kinds["replace ref"]:
+        lines.append("a replace ref shows one commit in place of another, and pushed it publishes both")
+    return head, lines
+
+
 def finish(a, lay, target, dry_run, source, problem, rows, problems, out):
     """Today's direction's report, and the exit code that follows it."""
     if dry_run:
         print("DRY RUN: nothing has been written yet.", file=out)
-        if source is not None or not target.exists():
+        # The history goes public with the folder: named here, since a push cannot be called back.
+        folder = source or target / lay.public_dir
+        history = published_history(folder) if a["history"] == "publish" and folder.is_dir() else None
+        if source is not None or not target.exists() or history:
             print("", file=out)
         # Each line short, its explanation indented below it, so the paths read at a glance.
         if source is not None:
@@ -1338,9 +1445,16 @@ def finish(a, lay, target, dry_run, source, problem, rows, problems, out):
         if not target.exists():
             print(f"{'CREATE':<8} {shown(target)}   (before the real run)", file=out)
             print(f"{'':<9}the new private workspace, a new repository; the session creates it", file=out)
+        if history:
+            print(f"{'HISTORY':<8} {history[0]}   (public once pushed)", file=out)
+            for line in history[1]:
+                print(f"{'':<9}{line}", file=out)
     else:
         print(f"{'FORM':<8} {describe(a, lay)}", file=out)
     print_report(rows, a, lay, target, dry_run, out)
+    if any(r[0] == "LISTED" for r in rows):
+        print("\nLISTED   a link of your documents that is dead once the run is done: the script never edits them, so "
+              "the session fixes each after the run, before the setup's commit.", file=out)
     print("", file=out)
     if dry_run:
         if problem:
@@ -1377,12 +1491,17 @@ class GitFailed(RuntimeError):
     """A git command whose failure is not an answer: the step it serves stops, never reads it as empty."""
 
 
+def tool(name):
+    """A module of this checkout's tools, so the setup reads what the commands read the way they read it."""
+    if str(TOOLS) not in sys.path:
+        sys.path.insert(0, str(TOOLS))
+    return importlib.import_module(name)
+
+
 def check_public():
     """The gate's code is the `check-public` command's, from this checkout's tools: one gate, the setup's and the
     hook's."""
-    if str(TOOLS) not in sys.path:
-        sys.path.insert(0, str(TOOLS))
-    return importlib.import_module("check_public")
+    return tool("check_public")
 
 
 def git_run(root, *args, stdin=None):
@@ -1403,6 +1522,22 @@ def git_ok(root, *args, allowed=(0,), stdin=None):
 
 def zsplit(text):
     return [x for x in text.split("\0") if x]
+
+
+def uncommitted_problem(folder, why):
+    """Why the setup cannot start in a repository with uncommitted work, untracked files included and ignored ones
+    not, or None; `why` says what this direction would do to that work."""
+    entries = zsplit(git_ok(folder, "status", "--porcelain", "-z", "--untracked-files=all"))
+    # A rename or copy is one change whose old path follows in an entry of its own, with no status in front.
+    dirty, rest = [], iter(entries)
+    for entry in rest:
+        dirty.append(entry[3:])
+        if "R" in entry[:2] or "C" in entry[:2]:
+            next(rest, None)
+    if not dirty:
+        return None
+    named = ", ".join(dirty[:3]) + (" …" if len(dirty) > 3 else "")
+    return f"{shown(folder)} has uncommitted changes ({named}): commit, ignore or move them first; {why}"
 
 
 def has_commits(folder):
@@ -1523,11 +1658,9 @@ def survey_or_fail(a, lay, target):
                         "project takes today's two-repository form or one repository")
     if public.exists() or public.is_symlink():
         problems.append(f"{shown(public)} exists: the public repository is born there, from nothing")
-    dirty = zsplit(git_ok(target, "status", "--porcelain", "-z", "--untracked-files=all"))
+    dirty = uncommitted_problem(target, "the split moves files, and its undo restores what was there")
     if dirty:
-        shown_dirty = ", ".join(d[3:] for d in dirty[:3]) + (" …" if len(dirty) > 3 else "")
-        problems.append(f"{shown(target)} has uncommitted changes ({shown_dirty}): commit, ignore or move them "
-                        "first; the split moves files, and its undo restores what was there")
+        problems.append(dirty)
     found = hooks_path()
     if found:
         problems.append(hooks_path_problem(found, None))
@@ -2444,10 +2577,15 @@ def first_commit_or_fail(a, lay, target, out):
             return 1
     if not committed:
         olds = old_emails_of(target)
-        # The sides as the real run wrote them, the setup's own files declared one by one.
-        written = cp.Sides.parse((target / PUBLIC_PATHS_FILE).read_text(encoding="utf-8"))
-        gate = cp.staged(public, written, cp.read_markers_file(target / MARKERS_FILE), olds,
-                         FIRST_MESSAGE)
+        # The sides as the real run wrote them, the setup's own files declared one by one; both lists read the one way
+        # the push gate reads them.
+        try:
+            written = cp.read_sides_file(target / PUBLIC_PATHS_FILE)
+            markers = cp.read_markers_file(target / MARKERS_FILE)
+        except cp.Usage as ex:
+            print_rows(rows, out)
+            return private_refusal([str(ex)], out, False, "Nothing was committed.")
+        gate = cp.staged(public, written, markers, olds, FIRST_MESSAGE)
         if gate.errors:
             print_rows(rows, out)
             print_gate(gate, f"The gate, on what is staged in {shown(public)}", out)
@@ -2563,9 +2701,14 @@ def main(argv=None):
     try:
         answers = load_answers(args)
         # The folder handed over for two repositories: with commits, the direction of its history is an answer the
-        # setup never takes by default, since a history once published cannot be called back.
-        handed = answers["move_from"] or str(target)
-        if not answers["history"] and form_of(answers["cut"]) == "two" and has_commits(handed):
+        # setup never takes by default, since a history once published cannot be called back. It is the owner's folder
+        # before the move, the public folder once it sits in the workspace (moved, or registered in place), or the
+        # target itself when the history would stay private; any of them with commits asks.
+        handed = None
+        if not answers["history"] and form_of(answers["cut"]) == "two":
+            handed = next((f for f in [answers["move_from"], str(target / answers["public_dir"]), str(target)]
+                           if f and has_commits(f)), None)
+        if handed:
             raise AnswerError(f"'history' is required: {handed} has commits. Answer private (the folder and its "
                               "history stay private, and the public repository is born inside it) or publish (the "
                               "folder, its whole history with it, becomes the public side)")

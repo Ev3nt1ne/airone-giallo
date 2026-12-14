@@ -26,7 +26,7 @@ from pathlib import Path
 import yaml
 
 from .graph_file import fingerprint, flow, read_graph_file, scalar
-from .schema import KINDS, family_allows, verb
+from .schema import KINDS, NODE_FIELDS, family_allows, verb
 
 KIND_MAP = {"expectation": "assumption", "check": "evidence", "question": "open"}
 GONE_KINDS = ("justification", "record")
@@ -164,6 +164,14 @@ def convert(data):
         missing = [n["id"] for n in nodes if n.get("kind") == kind_ and attr not in n]
         if missing:
             report["attributes to state"].append(f"`{attr}` on {len(missing)} {kind_}(s): {', '.join(missing)}")
+    unknown = {}
+    for n in nodes:
+        for k in n:
+            if k not in NODE_FIELDS:
+                unknown.setdefault(k, []).append(n["id"])
+    for k, ids in sorted(unknown.items()):
+        report["could not map"].append(f"`{k}` on {len(ids)} node(s), a field version 2 does not know: kept as it "
+                                       f"was, read by no tool (W10): {', '.join(ids)}")
     if any(n.get("kind") == "evidence" for n in nodes):
         report["outcome may differ"].append("evidence now bounds what it backs: a claim holds only where its backing "
                                             "reaches, and stale evidence keeps its bound and reaches no place")

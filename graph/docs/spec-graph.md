@@ -238,9 +238,11 @@ the evidence would stand were every gap filled, and never fails by it: *stale ev
 line counts it as stale (§12). *A stale record says that what was measured has moved since: the claim is no better
 known than before it was measured, and reading the evidence as absent would unbound the claim and let it hold on
 places no measurement ever reached.* A claim is unbounded on purpose by retiring its evidence or removing the link, a
-change the batch preview shows. A record git cannot check (a commit the clone does not hold, as in a shallow
-checkout) is counted as not checkable, never as stale. Name the paths narrowly: *any change to them, a comment
-included, makes the run stale.*
+change the batch preview shows. A record git cannot check because the history is not here (no repository, or a commit
+a shallow clone does not hold) is counted as not checkable, never as stale. A record git shows wrong (a commit a full
+clone does not hold, a path that did not exist at its commit) is an error (W14): *the history is all here, so the
+record names a run that never happened as written, and no change to its code could ever make it stale.* Name the
+paths narrowly: *any change to them, a comment included, makes the run stale.*
 
 ### 5.4 A statement can be false
 
@@ -399,10 +401,13 @@ Tags or groupings that do not change what holds where are not axes.
   up a premise but never down to a satisfier or a defender, so a leg nobody linked is where a dependency hides; and
   two nodes that share no word can still be one link apart.*
 - **`history ID`** prints every change to the node in git and its outcome at each step; **`--as-of
-  <commit|YYYY-MM-DD>`** reads the graph and the tools as they were then, with that commit's own date for staleness.
-  Both refuse plainly in a shallow clone or outside a repository; an impossible date is refused, and so is a commit
-  whose graph file cannot be read. *The history lives in git, so the graph needs no second store of it, only a way to
-  read it.* `--as-of` and `history` read a past version 1 file through the converter.
+  <commit|YYYY-MM-DD>`** reads the graph file as it was then, with that commit's own date for staleness, and with
+  today's engine. Both refuse plainly in a shallow clone or outside a repository; an impossible date is refused, and so
+  is a commit whose graph file cannot be read. *The history lives in git, so the graph needs no second store of it,
+  only a way to read it.* `--as-of`, `history` and `actual` read a past version 1 file through the converter, and
+  `history` compares each step in version 2's terms, so the commit that converted the file is no change of a node.
+  None of them runs the engine of that commit: *the tool's code is not in the project's repository, so a commit does
+  not say which version of it read the file; a past outcome is read by today's rules, and the header says so.*
 - The read side reads format version 2 only: on a version 1 working file it refuses plainly and names `convert`
   (§15). *Read as version 2, a version 1 file loses every link silently.*
 
@@ -440,7 +445,8 @@ the way a hand-set mark can.*
 The lint checks the graph file's form. Whether a node holds is the engine's, printed on a line of its own, never a
 check. Each check reads a node's kind and attributes, never its prefix.
 
-**Errors** are kept for what makes the file unreadable or a link meaningless; the lint exits non-zero on any.
+**Errors** are kept for what makes the file unreadable, or a link or a record meaningless; the lint exits non-zero on
+any.
 **Warnings are light**: each code prints one count line, `--list CODE` names the nodes behind it, and none blocks a
 commit. *Too many warnings become the floor and hide the one that matters, so a warning is something to read, never a
 gate.*
@@ -458,13 +464,14 @@ gate.*
 | W1 | once axes are declared, every live node but the objective has a domain; the objective carries none | error | a node with no place is read everywhere, which is rarely what was meant |
 | W2 | if X requires Y, Y's domain covers every place of the edge's domain | error | a premise must hold wherever the claim relies on it |
 | W4 | every decision satisfies or defends something | error | a choice with no purpose cannot be weighed when it is challenged |
+| W5 | an active assertion argued from its premises (an assumption with `support: premises`, or a goal argued from its sub-goals) that no live evidence backs or contradicts; asked where the profile has evidence, never of a `candidate` | warning | a claim reasoned to and never measured is where a wrong premise hides, and the count says how many there are |
 | W6 | evidence that backs or contradicts something names its `system` and requires a given assumption about the world that this system stands for its places | error | a figure measured on one system supports a claim about another only through an assumption that says so |
 | W7 | `meta.orphan_exempt` names kinds only, and a kind leaves once its nodes are linked | error / warning | a temporary exemption that never shrinks becomes permanent |
-| W10 | every live node has a known kind; an attribute it carries has a known value (`about`, `settleable`, `support`, `satisfier` only with `about: agent`; `source`; `missing`); no node carries another kind's attribute: error. An attribute the engine reads and the node lacks (`support` on an assumption, `missing` on an open): error. Another attribute the kind requires and the node lacks (as after a conversion: `settleable`, `source`, an `about` that could not be guessed): one count line | error / count | the engine reads kind and attributes, and an unknown value is silently ignored; a missing one is a question for a person, not a broken file |
+| W10 | every live node has a known kind; an attribute it carries has a known value (`about`, `settleable`, `support`, `satisfier` only with `about: agent`; `source`; `missing`); no node carries another kind's valued attribute: error. An attribute the engine reads and the node lacks (`support` on an assumption, `missing` on an open): error. On one count line: another attribute the kind requires and the node lacks (as after a conversion: `settleable`, `source`, an `about` that could not be guessed); a field the method does not know (§4.3, §4.5), or a free attribute (`reviewed`, `watch`, `system`, `commit`, `paths`, `home`) on a kind that does not carry it | error / count | the engine reads kind and attributes, and an unknown value is silently misread; a missing attribute is a question for a person, and a field no tool reads, often a misspelt attribute, is one too, not a broken file |
 | W11 | every live node's `where` resolves (§13); a `where` naming no document is a warning | error / warning | a cross-reference to a section that does not exist is easy to write and cheap to catch |
 | W12 | a live decision requires nothing, unless excused in `meta.premise_ok: {ID: reason}` (an entry with no reason, or naming no node, or excusing nothing, is itself a warning) | warning | a choice with no stated premise rests on something nobody wrote |
-| W13 | a `contradicts` link counts on no place, or one piece of evidence both backs and contradicts one node | warning | such a link reads as a finding while the engine computes nothing from it |
-| W14 | an evidence record cannot be read: a `commit` that is not a quoted hex name, `paths` that are not a list of paths inside the repository, a `reviewed` that is not a date, a `watch` that is not a number of days (a well-formed commit the clone does not hold is counted as not checkable, never flagged) | warning | a record nobody can read cannot make its evidence stale, and staleness is the record's purpose |
+| W13 | a `contradicts` link counts on no place, or one piece of evidence both backs and contradicts one node | error | such a link reads as a finding while the engine computes nothing from it, or says two opposite things |
+| W14 | an evidence record cannot be read: a `commit` that is not a quoted hex name, `paths` that are not a list of paths inside the repository, a `reviewed` that is not a date, a `watch` that is not a number of days; or git shows it wrong: a `commit` the repository does not hold, or a path that did not exist at that commit (in a shallow clone a commit outside its history is counted as not checkable, §5.3) | error | a record nobody can read, or that names a run git never saw, cannot make its evidence stale, and staleness is the record's purpose |
 | W15 | a live requirement or goal serves nothing: it satisfies nothing, defends nothing, and nothing requires it; asked of a requirement where the profile has goals, of a goal where it has objectives | warning | a wanted thing that serves no end is either a missing link or something nobody wants |
 | W16 | a threat obstructs a node that is not a leaf: a goal, a node that requires a requirement or a goal, or one that something other than a decision satisfies (an assumption the node requires is a premise, not a refining part) | warning | the threat hits one of the refining parts, and aimed above them it hides which (§8) |
 
@@ -472,9 +479,11 @@ The lint prints the errors, then one count line per warning, then two lines of t
 **The evidence line** counts the pieces of evidence that are stale, not checkable here, or record nothing
 (`--list stale`, `--list unchecked` and `--list unrecorded` name them); the stale and the unrecorded are added to the
 warning tally. **The engine's line** prints counts: the assertions that fail somewhere and how many of them evidence
-contradicts, the assertions not argued yet somewhere, the threats undefended somewhere and those defended only on
-credit; `why ID` says which and why. *What the graph argues is not a defect of its form, so the engine's line is
-never counted as a warning.*
+contradicts, the assertions not argued yet somewhere and how many of them their evidence holds back (beyond the reach
+of their backing, or contradicted by evidence that is stale or whose standing is not argued yet), the threats
+undefended somewhere and those defended only on credit. It names the contradicted and the held back, since a
+measurement is what moved them; `why ID` says why for any node. *What the graph argues is not a defect of its form, so
+the engine's line is never counted as a warning; what evidence decided is named, because a reader acts on it first.*
 
 The rule numbers are an index and are not consecutive. *Run the lint in the commit hook and in CI: a graph without
 its checker is stale bookkeeping.*
@@ -500,8 +509,9 @@ the resolver should follow the project, not the other way round.*
 ## 14. Changing the graph in batches
 
 A batch is a YAML file of operations on the graph file's lines (add a node or an edge, change a statement, a domain,
-a status, remove an edge, replace a text). `batch FILE` previews it on a copy and prints the review the batch needs,
-read from the operations and the outcomes, never declared:
+a status or any other field, remove an edge, replace a text). A batch that would leave the graph file unreadable (a
+key given twice, broken YAML) is refused with the reason, and the file is not touched. `batch FILE` previews it on a
+copy and prints the review the batch needs, read from the operations and the outcomes, never declared:
 
 - **review A, additive**: only new nodes, none a decision, and edges that each touch a new node; no existing node
   changes outcome on any place. *Nothing already argued can move, so it may be applied directly (`--apply
@@ -521,7 +531,10 @@ each node the batch touches:
   restates. *A dependency removed in passing is the one nobody reviews.*
 - **The sweep by ID**: every line in the documents and the node statements that names an ID whose outcome or
   statement the batch changes, by exact ID, never by prefix (`REQ-1` is not `REQ-12`). *A restated outcome in prose
-  goes stale at the next change, and only a search by ID finds it.*
+  goes stale at the next change, and only a search by ID finds it.* It leaves out the documents under a path prefix
+  listed in `meta.sweep_skip`, and those whose frontmatter gives a key one of the values `meta.sweep_skip_frontmatter`
+  lists for it (`{type: [log]}`). *A dated record may say what held on its date (§16), so naming the ID there is
+  not stale prose.*
 - **Review owed**: a change that makes a premise newly hold names the nodes that rest on it but did not hold there
   before; each is owed a review, since nothing was counted on it. **Review occasions**: nodes that newly hold on a
   place where some threat is undefended. *The engine shows the graph consistent there; only a review says whether the
@@ -560,7 +573,8 @@ A link version 2 does not allow (a goal as a premise of a footing node, a requir
 threat on a goal, a goal defending a threat, a threat or a piece of evidence awaiting a question) is kept in family
 form and read as version 1 read it, listed in the report, and reported by W0 until it is remodelled; §8 says what each
 such link usually means. An attribute version 1 never carried (`settleable`, `source`, an `about` that cannot be
-guessed) is left unset and counted on W10's line. *The converter can place a link; only a reader can say what a misplaced one meant,
+guessed) is left unset and counted on W10's line; a field version 2 does not know is kept as it was, listed in the
+report, and counted there too. *The converter can place a link; only a reader can say what a misplaced one meant,
 and dropping it would change outcomes nobody reviewed.*
 
 ## 16. What the graph holds, and what it does not
@@ -589,8 +603,9 @@ the contracts, the diagnostics, the checks. *If a project could change them, the
 same words differently, and the shared tools would break.*
 
 **Per project**, in `meta`: the places (no axes, one axis, or a grid), the prefixes, the watch intervals each node
-states, `meta.premise_ok` and `meta.orphan_ok` with their reasons, the `where` forms, and the **profile**, which may
-leave out rows of the general method but never add one.
+states, `meta.premise_ok` and `meta.orphan_ok` with their reasons, the `where` forms, the documents the sweep by ID
+leaves out (`meta.sweep_skip`, `meta.sweep_skip_frontmatter`), and the **profile**, which may leave out rows of the
+general method but never add one.
 
 Two profiles are shipped:
 
@@ -626,7 +641,8 @@ migration: the nodes then say where they hold (W1).
   evidence that stands on its own places (§5.2); evidence may await an open (§5.1); on credit is the knowledge state
   *given*, and a defence is on credit only when every defender that holds is given (§3, §5.1). The rule that a
   candidate decision becomes active only once evidence backs it is dropped: the method has no such rule, and a chosen
-  decision stands on being chosen. W5 is dropped (the lint has no such check); the rows of L-8, W10, W14, W15 and W16
+  decision stands on being chosen. W5 is dropped (the lint has no such check; ✏️ W5 returns on 2026-12-14, in
+  SpecGraph 0.4.4, below); the rows of L-8, W10, W14, W15 and W16
   and the lines after the table say what the lint checks and prints (§12). The read side refuses a version 1 file
   (§10), and `convert` is written in its real form (§15).
 - 2026-12-14, SpecGraph 0.4.3: **stale evidence keeps its bound and stops counting** (§5.1's `bounds` and
@@ -635,3 +651,19 @@ migration: the nodes then say where they hold (W1).
   was fresh. Stale evidence now still bounds what it backs and reaches no place, its bridge included, so what it alone
   backs is not argued yet until it is renewed or retired; it measures nothing; and what it contradicts is at best not
   argued yet where the link counts, never failed by it. Retiring the evidence, or removing the link, still unbounds.
+- 2026-12-14, SpecGraph 0.4.4: stricter checks, the engine's line names what evidence decided, and defects of the
+  batch tool and the history commands fixed. **W5** counts the active assertions argued from their premises that no evidence checks (§12), a light warning:
+  dropping it left no count of what was reasoned to and never measured. **The engine's line names** the assertions
+  evidence contradicts and those their evidence holds back, beside the counts (§12). **W13 and W14 are errors**:
+  a link the engine reads nothing from, or a record git shows wrong (a commit a full clone does not hold, a path that
+  did not exist at the commit), makes the file say what it does not argue; a commit a shallow clone does not hold
+  stays *not checkable* (§5.3, §12). **W10 counts a field no tool reads** on a live node (one the method does not
+  know, or a free attribute on a kind that does not carry it), a light warning: a misspelt attribute was silently read
+  as absent, and a field nothing reads is a question, not a broken file; `convert` lists such fields it carries over
+  (§15). **The sweep by ID**
+  can leave out a document by its frontmatter (`meta.sweep_skip_frontmatter`), beside the path prefixes of
+  `meta.sweep_skip` (§14, §17). **The batch tool**'s `set_fields` gives a field the node already has its new value in
+  place (a re-kind, a new `reviewed`), and a batch that would leave the file unreadable is refused with its reason
+  (§14). **History**: `actual` refuses a revision that does not resolve with a message and takes a date, `history`
+  compares each step in version 2's terms, and §10 no longer says that `--as-of` reads the tools as they were then:
+  it never did, and cannot, since the tool's code is not in the project's repository (§10).

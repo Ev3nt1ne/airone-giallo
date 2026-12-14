@@ -124,9 +124,9 @@ class TestContradicts:
         assert row("REQ-01", "fails -> holds: contradiction by EVD-01 lifted") in lifted
         assert row("ARG-01", "fails -> holds: rests on what the change lifted") in lifted
 
-    def test_the_summary_counts_the_contradicted(self):
+    def test_the_summary_counts_the_contradicted_and_names_them(self):
         code, out = run(*self.graph(), "--today", "2024-06-01")
-        assert "2 assertion(s) fail somewhere (1 contradicted by evidence)" in out
+        assert "2 assertion(s) fail somewhere (1 contradicted by evidence: REQ-01)" in out
 
 
 class TestBounds:
@@ -139,6 +139,29 @@ class TestBounds:
         edges = [edge("ARG-01", "requires", "ASM-01"), edge("EVD-01", "backs", "ARG-01"),
                  edge("EVD-01", "requires", "ASM-09")]
         return nodes, edges
+
+    def test_the_engine_line_names_what_its_evidence_holds_back(self):
+        # ARG-01 is beyond its evidence off Z2.BETA, and nothing else keeps it from holding there: named. REQ-05 is
+        # beyond the same evidence and has no satisfier either, so its evidence alone does not hold it back: counted,
+        # not named
+        nodes, edges = self.graph()
+        nodes.append(node("REQ-05", ["all"]))
+        edges += [edge("REQ-05", "requires", "ASM-01"), edge("EVD-01", "backs", "REQ-05")]
+        code, out = run(nodes, edges, "--today", "2024-06-01")
+        assert "2 more not argued yet somewhere (1 held back by their evidence: ARG-01); " in out, out
+        # with the evidence everywhere nothing is held back, and the clause is not printed
+        nodes, edges = self.graph(evidence_domain=["all"], bridge_domain=["all"])
+        code, out = run(nodes, edges, "--today", "2024-06-01")
+        assert "0 more not argued yet somewhere; " in out and "held back" not in out
+
+    def test_the_engine_line_names_what_stale_contradicting_evidence_holds_back(self):
+        nodes = [node("ARG-01", ["all"]), node("ASM-01", ["all"]),
+                 node("EVD-01", ["all"], source="paper", reviewed="2024-01-01", watch=30)]
+        edges = [edge("ARG-01", "requires", "ASM-01"), edge("EVD-01", "requires", "ASM-01"),
+                 edge("EVD-01", "contradicts", "ARG-01")]
+        code, out = run(nodes, edges, "--today", "2024-06-01")
+        assert "0 assertion(s) fail somewhere (0 contradicted by evidence), 1 more not argued yet somewhere " \
+               "(1 held back by their evidence: ARG-01)" in out, out
 
     def test_beyond_its_evidence_a_claim_is_not_argued_yet(self):
         lg = logic(*self.graph())
@@ -313,8 +336,9 @@ class TestRecords:
                  {"id": "EVD-06", "kind": "evidence", "reviewed": "2024-01-01T10:00", "watch": True}]
         r = records(nodes, tmp_path, datetime.date(2024, 1, 31))
         assert r["stale"] == {} and r["unrecorded"] == ["EVD-03"]
-        assert "EVD-04" in r["unchecked"]                       # a commit this clone lacks: not checkable, no error
-        assert [nid for nid, _ in r["errors"]] == ["EVD-05", "EVD-06"]
+        # a commit a full clone does not hold is a record git shows wrong: an error, not "not checkable"
+        assert "EVD-04" not in r["unchecked"]
+        assert [nid for nid, _ in r["errors"]] == ["EVD-04", "EVD-05", "EVD-06"]
         (tmp_path / "code.py").write_text("x = 2\n")
         r = records(nodes, tmp_path, datetime.date(2024, 2, 1))
         assert r["stale"]["EVD-01"].startswith(f"its code changed since it ran at {sha}: code.py")

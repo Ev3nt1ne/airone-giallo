@@ -161,7 +161,8 @@ class TestSchemaRules:
         # what only people read is asked lightly: a count line, the list on request
         code, out = run([node("ASM-01", ["all"], settleable=None)], [], "--today", "2024-06-01")
         assert code == 0
-        assert "WARN  W10 1 node(s) missing an attribute the method asks for (--list W10)" in out
+        assert "WARN  W10 1 node(s) missing an attribute the method asks for, or carrying a field no tool reads " \
+               "(--list W10)" in out
         assert "ASM-01 is an assumption with no `settleable`" in out
         code, out = run([node("ASM-01", ["all"])], [], "--today", "2024-06-01")
         assert "W10" not in out
@@ -241,7 +242,7 @@ class TestSchemaRules:
         text = ('meta: ' + yaml.safe_dump(dict(META, orphan_ok={}), default_flow_style=True).strip() + '\n'
                 'nodes:\n'
                 '  - {id: ASM-01, kind: assumption, about: world, settleable: trust, support: given, statement: "s", '
-                'where: "w", domain: [all], reviewed: 2024-01-10, watch: 365, fingerprint: "00000000", note: "n"}\n'
+                'where: "w", domain: [all], reviewed: 2024-01-10, fingerprint: "00000000", watch: 365}\n'
                 'edges: []\n')
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "graph.yml"

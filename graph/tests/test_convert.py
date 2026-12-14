@@ -122,6 +122,17 @@ class TestLinks:
         assert data["edges"] == []
         assert "REQ-01 refines REQ-02: no family for the relation `refines`; dropped" in lines(report, "could not map")
 
+    def test_a_field_version_2_does_not_know_is_kept_and_reported(self):
+        # `homed_by` outside an open status, and a field of the project's own: kept, and W10 will count them
+        nodes = [n1("REQ-01", "requirement", "satisfier", homed_by="the next release"),
+                 n1("REQ-02", "requirement", "satisfier", owner_note="x")]
+        data, report = convert({"meta": V1_FULL, "nodes": nodes, "edges": []})
+        assert data["nodes"][0]["homed_by"] == "the next release"
+        said = lines(report, "could not map")
+        assert "`homed_by` on 1 node(s), a field version 2 does not know: kept as it was, read by no tool (W10): " \
+               "REQ-01" in said
+        assert "`owner_note` on 1 node(s)" in said
+
 
 class TestOutcomesThatMayDiffer:
     def test_a_base_version_2_fixes_otherwise_is_reported(self):

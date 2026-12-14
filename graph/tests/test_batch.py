@@ -96,6 +96,70 @@ def batch_file(d, ops_yaml):
     return b
 
 
+class TestSetFields:
+    """`set_fields` gives a field the node already has its new value in place, and inserts the others after the
+    `id`; a batch that would leave the file unreadable is refused with a message, the file untouched."""
+
+    def line(self, p, nid):
+        return [x for x in p.read_text().splitlines() if f"{{id: {nid}," in x][0]
+
+    def test_a_field_the_node_has_is_changed_in_place(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = setup_graph_file(d)
+            b = batch_file(d, '  - {op: set_fields, id: ASM-01, fields: "reviewed: 2026-12-01, settleable: trust, '
+                              'status: candidate"}\n')
+            code, out = call(["batch", str(b), "--graph", str(p), "--apply"])
+            # the base graph's one error (W4 on DEC-blind-stop) stays; the batch adds none
+            assert "applied 1 operations" in out and "1 error(s)" in out and "Traceback" not in out, out
+            line = self.line(p, "ASM-01")
+            assert line.startswith("  - {id: ASM-01, status: candidate, kind: assumption, about: world, "
+                                   "settleable: trust, support: given, "), line
+            assert "reviewed: 2026-12-01, watch: 365" in line and line.count("reviewed") == 1
+
+    def test_a_node_is_re_kinded(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = setup_graph_file(d)
+            b = batch_file(d, '  - {op: set_fields, id: ASM-01, fields: "about: agent, support: satisfier"}\n')
+            code, out = call(["batch", str(b), "--graph", str(p), "--apply"])
+            assert "applied 1 operations" in out and "1 error(s)" in out, out
+            assert "about: agent, settleable: falsifiable, support: satisfier," in self.line(p, "ASM-01")
+
+    def test_a_quoted_value_with_commas_is_one_field(self):
+        line = '  - {id: REQ-01, kind: requirement, statement: "a, b: c", where: "spec.md §1"}'
+        assert gb.set_fields(line, 'where: "spec.md §1; §2"') == \
+            '  - {id: REQ-01, kind: requirement, statement: "a, b: c", where: "spec.md §1; §2"}'
+
+    def test_an_id_is_never_changed(self):
+        try:
+            gb.set_fields("  - {id: REQ-01, kind: requirement}", "id: REQ-02")
+        except gb.BatchError as ex:
+            assert "never changed" in str(ex)
+        else:
+            raise AssertionError("set_fields changed an id")
+
+    def test_a_key_given_twice_is_refused_and_the_file_untouched(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = setup_graph_file(d)
+            before = p.read_text()
+            b = batch_file(d, '  - {op: add_node, after: ASM-01, line: \'{id: ASM-02, kind: assumption, '
+                              'kind: assumption, statement: "x", where: "spec.md §1"}\'}\n')
+            for extra in ([], ["--apply"]):
+                code, out = call(["batch", str(b), "--graph", str(p), *extra])
+                assert code == 1 and "Traceback" not in out, out
+                assert "the batch would leave the graph file unreadable" in out and "duplicate key 'kind'" in out
+            assert p.read_text() == before
+
+    def test_an_unreadable_batch_file_is_a_message(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = setup_graph_file(d)
+            b = Path(d) / "b.yml"
+            for text, says in (("ops: [\n", "cannot be read"), ("name: x\n", "`ops` must list the operations"),
+                               ("ops:\n  - {op: set_fields, id: ASM-01}\n", "an operation lacks its 'fields'")):
+                b.write_text(text)
+                code, out = call(["batch", str(b), "--graph", str(p)])
+                assert code == 1 and says in out and "Traceback" not in out, (text, out)
+
+
 class TestPreviewAndApply:
     def test_an_additive_batch_is_read_as_a_and_applied(self):
         with tempfile.TemporaryDirectory() as d:
@@ -221,3 +285,20 @@ edges:
             code, out = call(["batch", str(b), "--graph", str(p)])
             sweep = out.split("5. where the changed nodes are named")[1]
             assert "REQ-01 (outcome): now.md 1" in sweep and "old/log.md" not in sweep
+
+    def test_the_sweep_skips_a_document_by_its_frontmatter(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = setup_graph_file(d, GRAPH_TEXT.replace("axes: []", "axes: [], sweep_skip_frontmatter: {type: [log]}"))
+            (Path(d) / "diary.md").write_text("---\ntitle: a day\ntype: log\n---\n\nREQ-01 held on that day.\n")
+            (Path(d) / "tagged.md").write_text("---\ntype: [note, log]\n---\nREQ-01 held.\n")
+            (Path(d) / "design.md").write_text("---\ntype: design\n---\n\nREQ-01 holds.\n")
+            (Path(d) / "bare.md").write_text("REQ-01 holds; type: log is only prose here.\n")
+            b = batch_file(d, "  - {op: remove_edge, from: DEC-daylight, family: needs-one, to: REQ-01}\n")
+            code, out = call(["batch", str(b), "--graph", str(p)])
+            sweep = out.split("5. where the changed nodes are named")[1]
+            assert "design.md 1" in sweep and "bare.md 1" in sweep, sweep
+            assert "diary.md" not in sweep and "tagged.md" not in sweep
+            # the rule is data: written wrong, it is refused with a message
+            p.write_text(p.read_text().replace("{type: [log]}", "[log]"))
+            code, out = call(["batch", str(b), "--graph", str(p)])
+            assert code == 1 and "meta.sweep_skip_frontmatter maps a frontmatter key" in out and "Traceback" not in out

@@ -36,6 +36,9 @@ How cells, boundaries, moves and wildcards are written is in [the rules document
   address; no rule reads its prefix.
 - **Excused decisions**: `meta.premise_ok` lists the decisions that rest on no premise, each with its reason, so the
   check for a chosen decision with no premise stays quiet about them.
+- **Documents the sweep by ID leaves out**: `meta.sweep_skip` lists path prefixes, and `meta.sweep_skip_frontmatter`
+  maps a frontmatter key to the values that skip a document (`{type: [log]}`), so a dated record that names an ID is
+  not read as prose gone stale.
 
 ## The profile
 

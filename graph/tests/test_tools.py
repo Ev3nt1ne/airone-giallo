@@ -2,6 +2,8 @@
 throwaway graphs and throwaway repositories."""
 import re
 import subprocess
+import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -163,6 +165,40 @@ class TestHistory:
         (tmp_path / "graph.yml").write_text(GRAPH_V1)
         code, out = call([*argv, "--graph", str(tmp_path / "graph.yml")])
         assert code == 2 and "this file is format v1: run `" in out and "convert" in out, out
+
+    def test_the_commit_that_converts_the_file_is_no_change_of_a_node(self, tmp_path):
+        # a version 1 file with places, then the same file converted: one step for REQ-01, its places kept
+        v1 = GRAPH_V1.replace("axes: []", "axes: [{name: env, values: [DEV, PROD], ordered: true}]").replace(
+            'where: "spec.md §1"}', 'where: "spec.md §1", domain: [PROD]}\n'
+            '  - {id: DEC-day, kind: decision, support: chosen, statement: "Daylight only.", where: "spec.md §1", '
+            'domain: [all]}').replace("edges: []", "edges:\n  - {from: DEC-day, type: satisfies, to: REQ-01}")
+        repo(tmp_path, [v1])
+        from specgraph.convert import convert_file
+        convert_file(tmp_path / "graph.yml", tmp_path / "graph.yml")
+        git(tmp_path, "commit", "-qam", "converted")
+        code, out = call(["history", "REQ-01", "--graph", str(tmp_path / "graph.yml")])
+        assert code == 0 and "1 step(s)" in out, out
+        assert "support" not in out and "needs-one" in out and "satisfies" not in out
+        assert "holds 2 (of 2 places)" in out                     # PROD, and the move DEV>PROD: its places kept
+        code, out = call(["at", "PROD", "--graph", str(tmp_path / "graph.yml"), "--as-of", "HEAD~1"])
+        assert code == 0 and "read by today's engine" in out and "computed there: 2 holds" in out, out
+
+    def test_actual_refuses_what_does_not_resolve_plainly(self, tmp_path):
+        repo(tmp_path, self.versions()[:2])
+        g = str(tmp_path / "graph.yml")
+        for rev, says in (("nosuchref", "no commit 'nosuchref'"), ("2025-12-31", "no commit on or before")):
+            code, out = call(["actual", rev, "--graph", g])
+            assert code == 2 and says in out and "Traceback" not in out, out
+        code, out = call(["actual", "2026-01-01", "--graph", g])           # a date is a revision too
+        assert code == 0 and "REQ-01                   not argued yet -> holds on all" in out
+        (tmp_path / "sub").mkdir()
+        (tmp_path / "sub" / "graph.yml").write_text(GRAPH_V2)                # a graph file git never held
+        code, out = call(["actual", "HEAD", "--graph", str(tmp_path / "sub" / "graph.yml")])
+        assert code == 2 and "sub/graph.yml did not exist at " in out and "Traceback" not in out
+        with tempfile.TemporaryDirectory() as outside:
+            (Path(outside) / "graph.yml").write_text(GRAPH_V2)
+            code, out = call(["actual", "HEAD", "--graph", str(Path(outside) / "graph.yml")])
+            assert code == 2 and "not inside a git repository" in out
 
     def test_actual_reads_a_version_1_revision_through_the_converter(self, tmp_path):
         repo(tmp_path, self.versions()[:2])

@@ -6,7 +6,8 @@ graph file's one-line entries (one node or one edge per line, in YAML flow style
     - {op: add_node, after: ID, line: "{id: ..., ...}"}        inserted after node ID's line
     - {op: set_statement, id: ID, statement: "..."}
     - {op: set_domain, id: ID, domain: "[Z2.PROD]"}           the node's domain, written as in the graph file
-    - {op: set_fields, id: ID, fields: "status: retired, retired_by: EVD-03"}   inserted after the node's `id`
+    - {op: set_fields, id: ID, fields: "status: retired, retired_by: EVD-03"}   a field the node has is given the
+                                                              new value in place; one it lacks is inserted after its `id`
     - {op: drop_status, id: ID}                               the node becomes active
     - {op: set_status, id: ID, status: candidate}
     - {op: remove_edge, from: A, family: F, to: B}
@@ -23,7 +24,11 @@ The preview prints, on a changed copy (fingerprints refreshed):
      every node it touches that W12 lists; and, for each node it adds or restates, its legs from `reach`;
   4. the cascade (--what-if) of each node the batch touches;
   5. the sweep by ID: for each node whose outcome or statement the batch changes, the documents and the node
-     statements that name it (exact ID, never a prefix), where prose restating it may now be stale.
+     statements that name it (exact ID, never a prefix), where prose restating it may now be stale. It leaves out the
+     documents under a path prefix in `meta.sweep_skip`, and those whose frontmatter gives a key one of the values
+     `meta.sweep_skip_frontmatter` lists for it (`{type: [log]}`: a dated record, true of its date).
+A batch that would leave the graph file unreadable (a key given twice on a line, broken YAML) is refused, and the
+file is not touched.
 A batch with `whatif: false` (a schema change touching most nodes) replaces section 4 with a comparison, node by
 node, of whether the engine reads it as needing a satisfier, before and after.
 
@@ -37,7 +42,7 @@ The review level is read from the operations and the outcomes, never declared:
 """
 import io
 import re
-import subprocess
+import sys
 import tempfile
 from collections import defaultdict
 from contextlib import redirect_stdout
@@ -47,7 +52,7 @@ import yaml
 
 from .engine import edge_verb, read_as_logic
 from .evidence import Git
-from .graph_file import GONE, fix_fingerprints, load, read_graph_file
+from .graph_file import GONE, StrictLoader, fix_fingerprints, load, read_graph_file
 from .lint import report_cascade, run_lint, summary_lines, unpremised, where_root
 from . import view
 
@@ -75,7 +80,90 @@ class BatchError(SystemExit):
     pass
 
 
+def flow_items(text, start):
+    """The top-level items of the YAML flow mapping that opens at text[start] (a `{`): [(key, item start, item end)],
+    each span the item's text without the comma around it. Quotes, brackets and braces inside a value are skipped
+    over, so a comma within them splits nothing. Raises BatchError where the mapping does not close."""
+    items, depth, i, begin, quote = [], 0, start, start + 1, None
+    while i < len(text):
+        c = text[i]
+        if quote:
+            if c == "\\" and quote == '"':
+                i += 1
+            elif c == quote:
+                quote = None
+        elif c in "\"'":
+            quote = c
+        elif c in "[{":
+            depth += 1
+        elif c in "]}":
+            depth -= 1
+            if depth == 0:
+                break
+        elif c == "," and depth == 1:
+            items.append((begin, i))
+            begin = i + 1
+        i += 1
+    else:
+        raise BatchError(f"not a one-line mapping: {text[start:start + 80]!r}")
+    items.append((begin, i))
+    out = []
+    for a, b in items:
+        while a < b and text[a] == " ":
+            a += 1
+        while b > a and text[b - 1] == " ":
+            b -= 1
+        if a < b:
+            out.append((text[a:b].split(":", 1)[0].strip(), a, b))
+    return out
+
+
+def set_fields(line, fields):
+    """The node's line with each field of `fields` (flow text, `key: value, …`) given its new value in place where the
+    line has that field, and the others inserted after its `id`, in their order."""
+    wanted = flow_items("{" + fields + "}", 0)
+    if not wanted:
+        raise BatchError(f"set_fields: no field in {fields!r}")
+    if any(k == "id" for k, _, _ in wanted):
+        raise BatchError("set_fields: a node's `id` is never changed (an ID is never renumbered)")
+    have = {k: (a, b) for k, a, b in flow_items(line, line.index("{"))}
+    text = "{" + fields + "}"
+    new = []
+    for k, a, b in sorted(wanted, key=lambda w: have.get(w[0], (-1,))[0], reverse=True):
+        if k in have:
+            s, t = have[k]
+            line = line[:s] + text[a:b] + line[t:]
+    for k, a, b in wanted:
+        if k not in have:
+            new.append(text[a:b])
+    if new:
+        line = re.sub(r"^(  - \{id: [^,]+, )", lambda m: m.group(1) + ", ".join(new) + ", ", line, count=1)
+    return line
+
+
+def unreadable(text):
+    """Why the graph file's text cannot be read (a key given twice, broken YAML), or None."""
+    try:
+        yaml.load(text, Loader=StrictLoader)
+    except yaml.YAMLError as ex:
+        return " ".join(str(ex).split())
+    return None
+
+
 def apply_ops(text, ops):
+    """The graph file's text after the operations. Raises BatchError for an operation that cannot be applied, and for
+    a result the graph file's reader would refuse (a key given twice, broken YAML)."""
+    try:
+        text = _apply(text, ops)
+    except KeyError as ex:
+        raise BatchError(f"an operation lacks its {ex.args[0]!r}: see the batch format (specgraph's batch.py)")
+    why = unreadable(text)
+    if why:
+        raise BatchError(f"the batch would leave the graph file unreadable, so it is refused: {why}")
+    return text
+
+
+def _apply(text, ops):
     for op in ops:
         if op["op"] == "replace_text":
             if text.count(op["old"]) != 1:
@@ -107,7 +195,8 @@ def apply_ops(text, ops):
         elif k == "set_domain":
             sub(op["id"], r"domain: \[[^\]]*\]", lambda m: "domain: " + op["domain"], "domain")
         elif k == "set_fields":
-            sub(op["id"], r"^(  - \{id: [^,]+, )", lambda m: m.group(1) + op["fields"] + ", ", "id")
+            i = find(node_re(op["id"]), f"node {op['id']}")
+            lines[i] = set_fields(lines[i], op["fields"])
         elif k == "drop_status":
             sub(op["id"], r", status: [a-z]+", "", "status")
         elif k == "set_status":
@@ -450,11 +539,52 @@ def sweep_files(root, skip=()):
     return sorted(f for f in files if f and not f.startswith(tuple(skip)) and (Path(root) / f).is_file())
 
 
+def frontmatter(text):
+    """A Markdown document's frontmatter as a mapping: the YAML between a first line `---` and the next line `---`
+    (or `...`); {} where there is none or it cannot be read."""
+    lines = text.split("\n")
+    if not lines or lines[0].rstrip() != "---":
+        return {}
+    for i, line in enumerate(lines[1:], 1):
+        if line.rstrip() in ("---", "..."):
+            try:
+                fm = yaml.safe_load("\n".join(lines[1:i]))
+            except yaml.YAMLError:
+                return {}
+            return fm if isinstance(fm, dict) else {}
+    return {}
+
+
+def skipped_by_frontmatter(text, rule):
+    """Does the document's frontmatter give a key of `rule` ({key: [values]}) one of its values? A frontmatter value
+    that is a list matches when one of its items does."""
+    fm = frontmatter(text)
+    for key, values in rule.items():
+        have = fm.get(key)
+        have = have if isinstance(have, list) else [have]
+        if any(str(h) in values for h in have if h is not None):
+            return True
+    return False
+
+
+def frontmatter_rule(meta):
+    """`meta.sweep_skip_frontmatter` as {key: [values as text]}. Raises BatchError where it is not such a mapping."""
+    rule = meta.get("sweep_skip_frontmatter") or {}
+    if not isinstance(rule, dict) or not all(isinstance(v, (list, str)) for v in rule.values()):
+        raise BatchError("meta.sweep_skip_frontmatter maps a frontmatter key to the values that skip a document "
+                         f"(`{{type: [log]}}`): {rule!r}")
+    return {str(k): [str(x) for x in (v if isinstance(v, list) else [v])] for k, v in rule.items()}
+
+
 def sweep(ids, after, root):
     """{id: ([(file, count)], [node ids whose statement names it])}: where each id is named in the documents and in
-    the other nodes' statements after the batch."""
+    the other nodes' statements after the batch. The documents under a prefix of `meta.sweep_skip`, and those whose
+    frontmatter `meta.sweep_skip_frontmatter` matches, are not read."""
     skip = [str(s) for s in (after["meta"].get("sweep_skip") or [])]
+    rule = frontmatter_rule(after["meta"])
     texts = {f: (Path(root) / f).read_text(encoding="utf-8", errors="replace") for f in sweep_files(root, skip)}
+    if rule:
+        texts = {f: t for f, t in texts.items() if not skipped_by_frontmatter(t, rule)}
     out = {}
     for nid in ids:
         rx = id_re(nid)
@@ -493,9 +623,20 @@ def _fixed_copy(d, text):
     return copy
 
 
+def read_batch(batch_path):
+    """(the batch, its operations). Raises BatchError where the file cannot be read or lists no operations."""
+    try:
+        batch = yaml.load(Path(batch_path).read_text(encoding="utf-8"), Loader=StrictLoader)
+    except (OSError, yaml.YAMLError) as ex:
+        raise BatchError(f"batch {batch_path}: cannot be read: {' '.join(str(ex).split())}")
+    ops = batch.get("ops") if isinstance(batch, dict) else None
+    if not isinstance(ops, list) or not all(isinstance(op, dict) and "op" in op for op in ops):
+        raise BatchError(f"batch {batch_path}: `ops` must list the operations, each a mapping with its `op`")
+    return batch, ops
+
+
 def run(batch_path, graph_path, root=None, apply=False, additive=False, today=None):
-    batch = yaml.safe_load(Path(batch_path).read_text(encoding="utf-8"))
-    ops = batch["ops"]
+    batch, ops = read_batch(batch_path)
     graph_path = Path(graph_path)
     root = where_root(graph_path, root)
     new_text = apply_ops(graph_path.read_text(encoding="utf-8"), ops)
@@ -568,20 +709,35 @@ def run(batch_path, graph_path, root=None, apply=False, additive=False, today=No
 def actual(rev, graph_path):
     """The change a past batch made: outcomes on every place, the graph file at a git revision against the working
     file, printed as the preview prints its section 2, so the two can be compared line by line. A version 1 file at
-    the revision is read through the converter."""
-    from .history import as_version_2
+    the revision is read through the converter. REV is a commit, or a date (the last commit on or before it); one that
+    does not resolve, a graph file git does not hold there, or one that cannot be read, is refused plainly (exit 2)."""
+    from .history import as_version_2, resolve_rev
     graph_path = Path(graph_path).resolve()
-    top = subprocess.run(["git", "-C", str(graph_path.parent), "rev-parse", "--show-toplevel"], capture_output=True,
-                         text=True, check=True).stdout.strip()
+    top = Git(graph_path.parent).top()
+    if not top:
+        print(f"actual: {graph_path.name} is not inside a git repository", file=sys.stderr)
+        return 2
+    git = Git(top)
     rel = graph_path.relative_to(Path(top).resolve()).as_posix()
-    old_text = subprocess.run(["git", "-C", top, "show", f"{rev}:{rel}"], capture_output=True, text=True,
-                              check=True).stdout
-    with tempfile.TemporaryDirectory() as d:
-        old = Path(d) / "graph.yml"
-        old.write_text(old_text, encoding="utf-8")
-        data, _ = as_version_2(read_graph_file(old))
-    lg0 = read_as_logic(data["meta"], data["nodes"], data["edges"], root=graph_path.parent, rev=rev)
-    lg1, _ = logic_of(graph_path, graph_path.parent)
+    try:
+        sha, _ = resolve_rev(git, rev)
+    except ValueError as ex:
+        print(f"actual: {ex}", file=sys.stderr)
+        return 2
+    code, old_text = git("show", f"{sha}:{rel}")
+    if code != 0:
+        print(f"actual: {rel} did not exist at {sha[:10]}", file=sys.stderr)
+        return 2
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            old = Path(d) / "graph.yml"
+            old.write_text(old_text, encoding="utf-8")
+            data, _ = as_version_2(read_graph_file(old))
+        lg1, _ = logic_of(graph_path, graph_path.parent)
+    except yaml.YAMLError as ex:
+        print(f"actual: a graph file cannot be read: {' '.join(str(ex).split())}", file=sys.stderr)
+        return 2
+    lg0 = read_as_logic(data["meta"], data["nodes"], data["edges"], root=graph_path.parent, rev=sha)
     print_moved(moved_outcomes(outcomes(lg0), outcomes(lg1)))
     return 0
 

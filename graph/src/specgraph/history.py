@@ -2,6 +2,9 @@
 
 `history ID`: every commit of the graph file's history that changed the node's entry (its fingerprint aside) or a
 link from or to it, or moved its outcome, with its outcome at that commit as today's engine reads that commit's file.
+Each step is compared in version 2's terms, so the commit that converted a version 1 file shows no change of its own.
+Both read the past with today's engine, never with the engine of that commit: the tool's code is not in the project's
+repository, so a commit does not say which version of it read the file then.
 `--as-of REV` (a commit, or a date YYYY-MM-DD: the last commit on or before that day's end): the read side on the graph
 file as it was then, written from git into a temporary folder and read there; the working file is never touched.
 In both, evidence is judged stale at that commit and on its committer date, and a version 1 file is read through the
@@ -96,7 +99,7 @@ def as_of(graph_path, spec):
     logic = read_as_logic(data["meta"], data["nodes"], data["edges"], root=git.root,
                           today=datetime.date.fromisoformat(date), rev=sha)
     notes = "; ".join(x for x in (note, read_note) if x)
-    return data, logic, f"as of {sha[:10]} ({head.strip()[:100]}): {rel} of that commit" + (
+    return data, logic, f"as of {sha[:10]} ({head.strip()[:100]}): {rel} of that commit, read by today's engine" + (
         f" ({notes})" if notes else "")
 
 
@@ -137,9 +140,18 @@ def history(graph_path, nid, upto="HEAD"):
         except yaml.YAMLError as ex:
             rows.append((sha, date, subject, [f"{rel} unreadable at this commit"], " ".join(str(ex).split())))
             continue
-        n = next((x for x in raw["nodes"] if x.get("id") == nid), None)
+        # each step is compared in version 2's terms, so the commit that converted the file is no change of its own;
+        # a node the converter leaves out (a version 1 record or justification) is compared as it was written
+        try:
+            data, _ = as_version_2(raw)
+            failed = None
+        except Exception as ex:   # a file the converter cannot read: compared as it is written
+            data, failed = raw, ex
+        n = next((x for x in data["nodes"] if x.get("id") == nid), None)
+        written = data if n is not None else raw
+        n = n if n is not None else next((x for x in raw["nodes"] if x.get("id") == nid), None)
         entry = {k: v for k, v in (n or {}).items() if k != "fingerprint"}
-        links = {link_text(e) for e in raw["edges"] if nid in (e.get("from"), e.get("to"))}
+        links = {link_text(e) for e in written["edges"] if nid in (e.get("from"), e.get("to"))}
         changed = []
         if prev is None or prev[0] != entry:
             old = prev[0] if prev else {}
@@ -155,7 +167,8 @@ def history(graph_path, nid, upto="HEAD"):
         old_links = prev[1] if prev else set()
         changed += [f"+ {x}" for x in sorted(links - old_links)] + [f"- {x}" for x in sorted(old_links - links)]
         try:
-            data, _ = as_version_2(raw)
+            if failed is not None:
+                raise failed
             lg = read_as_logic(data["meta"], data["nodes"], data["edges"], root=git.root,
                                today=datetime.date.fromisoformat(date), rev=sha)
             out = summary(lg, nid)

@@ -31,6 +31,19 @@ ENUMS = {
     "source": ("evidence", ("test", "run", "paper", "proof")),
     "missing": ("open", ("argument", "evidence")),
 }
+# the free-valued attributes, each with the kinds that carry it
+CARRIED = {
+    "reviewed": ("assumption", "evidence"),
+    "watch": ("assumption", "evidence"),
+    "system": ("evidence",),
+    "commit": ("evidence",),
+    "paths": ("evidence",),
+    "home": ("open",),
+}
+# the fields any node may carry, whatever its kind
+COMMON_FIELDS = ("id", "kind", "statement", "fingerprint", "where", "domain", "status", "retired_by")
+# every field the method knows on a node; another on a live node is an error (W10), since no tool reads it
+NODE_FIELDS = COMMON_FIELDS + tuple(ENUMS) + tuple(CARRIED)
 # what the method asks each kind to state; a missing one is a light warning (W10), a value outside ENUMS an error
 REQUIRED = {
     "assumption": ("about", "settleable", "support"),

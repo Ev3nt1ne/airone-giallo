@@ -6,10 +6,10 @@ An evidence node may record what it was produced from:
                     revision read (the working tree, unless a revision is given);
   a paper or proof  `reviewed: YYYY-MM-DD` and `watch: <days>`; STALE past its watch.
 Stale evidence keeps its bound and stops counting: it reaches no place, measures nothing and fails nothing (the
-engine). Evidence that records
-neither is not judged ("no record"); a well-formed run record that git cannot judge here (no repository, a commit this clone does not hold, a
-path that did not exist at the commit) is "not checkable", never an error. Only a malformed record is W14, and the
-evidence is then not judged either.
+engine). Evidence that records neither is not judged ("no record"). A run record git cannot judge here because the
+history is not here (no repository, or a commit a shallow clone does not hold) is "not checkable", never an error. A
+record that cannot be read (malformed), or that git shows wrong (a commit a full clone does not hold, a path that did
+not exist at its commit), is W14, an error, and the evidence is then not judged either.
 """
 import datetime
 import re
@@ -91,13 +91,16 @@ def records(nodes, root=None, today=None, rev=None):
                 out["unchecked"][nid] = "no repository here"
             else:
                 code, _ = git("rev-parse", "--verify", "--quiet", commit + "^{commit}")
-                if code != 0:
-                    out["unchecked"][nid] = f"commit {commit} is not in this clone" + (
-                        " (a shallow clone)" if git.shallow() else "")
+                if code != 0 and git.shallow():
+                    out["unchecked"][nid] = f"commit {commit} is not in this clone (a shallow clone)"
+                elif code != 0:
+                    out["errors"].append((nid, f"`commit` {commit} is not in this repository, which is not a "
+                                               "shallow clone"))
                 else:
                     gone = [p for p in paths if git("cat-file", "-e", f"{commit}:{p}")[0] != 0]
                     if gone:
-                        out["unchecked"][nid] = f"{', '.join(gone)} did not exist at {commit}"
+                        out["errors"].append((nid, f"`paths` name {', '.join(gone)}, which did not exist at "
+                                                   f"{commit}"))
                     else:
                         code, changed = git("diff", "--name-only", commit, *([rev] if rev else []), "--", *paths)
                         if code != 0:

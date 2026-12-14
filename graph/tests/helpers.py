@@ -36,7 +36,7 @@ FAMILY = {"requires": "needs-all", "awaits": "needs-all", "satisfies": "needs-on
 
 SPEC = ("# Spec\n\n## 1. One\n\nATK-01 and #7 are named here.\n\n### 1.2 Two\n\n## 7. Choices\n\n"
         "1. **First problem.** text\n2. **Second.** text\n\n## 8. Runs\n\n**8.3 On one machine.** text\n")
-WARNING_CODES = ("L-6", "L-8", "L-9", "W7", "W10", "W11", "W12", "W13", "W14", "W15", "W16", "stale", "unchecked",
+WARNING_CODES = ("L-6", "L-8", "L-9", "W5", "W7", "W10", "W11", "W12", "W15", "W16", "stale", "unchecked",
                  "unrecorded")
 
 

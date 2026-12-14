@@ -101,23 +101,25 @@ link you are about to write is one of these, the model is telling you something.
 
 ## The checks
 
-The lint reports two kinds of finding. **Errors** are what makes the file unreadable: an ID that breaks its grammar or
-repeats, an unknown kind, a link whose family does not join those kinds, a domain that names no place, a `where` that
-cannot be resolved, a `retired_by` that names no node. **Warnings** are modelling smells, and they are light: one count
-line each, never blocking, with `--list CODE` naming the nodes. *Too many warnings become the floor everyone stands on;
-light ones stay read.*
+The lint reports two kinds of finding. **Errors** are what makes the file unreadable, or a link or a record
+meaningless: an ID that breaks its grammar or repeats, an unknown kind, a link whose family does not join
+those kinds, a domain that names no place, a `where` that cannot be resolved, a `retired_by` that names no node, a
+`contradicts` link that counts on no place or evidence that both backs and contradicts one node (W13: the evidence's
+places or its reading are wrong), an evidence record that cannot be read or that names a commit or a path git does not
+hold (W14). **Warnings** are modelling smells, and they are light: one count line each, never blocking, with
+`--list CODE` naming the nodes. *Too many warnings become the floor everyone stands on; light ones stay read.*
 
 | Code | It warns about | What it usually means |
 |---|---|---|
+| W5 | an active assertion argued from its premises that no evidence checks | the claim was reasoned to and never measured, so a wrong premise under it would go unseen: link the evidence that checks it |
 | W12 | a chosen decision with no premise | a premise was not written down; `meta.premise_ok` excuses a decision that truly rests on nothing, with its reason |
-| W13 | a `contradicts` link that counts on no place, or evidence that both backs and contradicts one node | the evidence's places or its reading are wrong |
-| W14 | an evidence record that cannot be read | the record is written, but a reader could not check the evidence from it |
 | W15 | a requirement or goal that serves nothing: it satisfies nothing, defends nothing, and nothing requires it (asked of requirements where the profile has goals, of goals where it has objectives) | a purpose is missing, or the node is not needed |
 | W16 | a threat aimed at a node that is not a leaf | a refinement is missing (the first diagnostic) |
 | evidence line | how much evidence is stale, not checkable, or has no record (the stale and the unrecorded count in the warning tally) | `--list stale`, `--list unchecked` and `--list unrecorded` name it |
 
 The lint also prints, on a line of its own that never counts as a warning, what the engine computed: how many
-assertions fail somewhere (and how many of them evidence contradicts), how many more are not argued yet somewhere, how
+assertions fail somewhere (and how many of them evidence contradicts, by name), how many more are not argued yet
+somewhere (and how many of them their evidence holds back, by name), how
 many threats are undefended somewhere, and how many more are defended only on credit. *Those numbers are what the design
 argues today: read them, and never invent a node to shorten them.*
 

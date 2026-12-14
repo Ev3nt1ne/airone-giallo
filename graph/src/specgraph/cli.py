@@ -231,7 +231,7 @@ def cmd_page(a):
 
 def graph_after(graph, batch_file):
     """The graph file and the engine's reading of it after a batch, on a copy; the file itself is not touched."""
-    ops = yaml.safe_load(Path(batch_file).read_text(encoding="utf-8"))["ops"]
+    _, ops = batch.read_batch(batch_file)
     text = batch.apply_ops(Path(graph).read_text(encoding="utf-8"), ops)
     with tempfile.TemporaryDirectory() as d:
         copy = Path(d) / "graph.yml"

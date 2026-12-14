@@ -10,12 +10,14 @@ Rule index (the full text is in docs/spec-graph.md):
             W0 a family joins the kinds its rows allow    W1 domains    W2 a premise covers its user's places
             W4 a decision serves something    W6 evidence names its system and its bridge    W7 orphan_exempt kinds
             W10 kinds and attributes    W11 `where` resolves
-  warnings  L-6 no fingerprint yet   L-8 orphans   L-9 past its watch   W7 an exemption left over
-            W10 an attribute the method asks for is missing   W11 `where` names no document
-            W12 a chosen decision with no premise   W13 a `contradicts` link counting nowhere, or evidence both backing
-            and contradicting one node   W14 an evidence record that cannot be read   W15 a requirement or goal serving
-            nothing   W16 a threat aimed at a node that is not a leaf   and the evidence line: stale, not checkable,
-            no record
+            W13 a `contradicts` link counting nowhere, or evidence both backing and contradicting one node
+            W14 an evidence record that cannot be read, or names a commit the repository does not hold or a path
+            absent at its commit
+  warnings  L-6 no fingerprint yet   L-8 orphans   L-9 past its watch   W5 an active assertion argued from its
+            premises that no evidence checks   W7 an exemption left over   W10 an attribute the method asks for is
+            missing, or a field no tool reads (unknown, or on a kind that does not carry it)   W11 `where` names
+            no document   W12 a chosen decision with no premise   W15 a requirement or goal serving nothing   W16 a
+            threat aimed at a node that is not a leaf   and the evidence line: stale, not checkable, no record
 """
 import datetime
 import re
@@ -25,19 +27,19 @@ from . import evidence as evidence_records
 from .engine import Logic, build_indexes, edge_verb, grid_of, node_domains
 from .places import DomainError
 from .graph_file import GONE, fingerprint
-from .schema import ASSERTIONS, ENUMS, FAMILIES, KINDS, REQUIRED, STATUSES, family_allows, kinds_in
+from .schema import ASSERTIONS, CARRIED, ENUMS, FAMILIES, KINDS, NODE_FIELDS, REQUIRED, STATUSES, family_allows, \
+    kinds_in
 from .where import Forms, check_where
 
 WARNING_TITLES = {
     "L-6": "node(s) with no fingerprint yet (run --fix)",
     "L-8": "orphan node(s), or meta.orphan_ok entries that have an edge now",
     "L-9": "assumption(s) taken as given, past their watch",
+    "W5": "active assertion(s) argued from their premises that no evidence checks",
     "W7": "kind(s) in meta.orphan_exempt with no orphan left",
-    "W10": "node(s) missing an attribute the method asks for",
+    "W10": "node(s) missing an attribute the method asks for, or carrying a field no tool reads",
     "W11": "node(s) whose `where` names no document",
     "W12": "chosen decision(s) with no premise, or meta.premise_ok entries to fix",
-    "W13": "`contradicts` link(s) that count on no place, or evidence that both backs and contradicts one node",
-    "W14": "evidence record(s) that cannot be read (not judged)",
     "W15": "requirement(s) or goal(s) serving nothing",
     "W16": "threat(s) aimed at a node that is not a leaf (a refinement is missing)",
 }
@@ -129,12 +131,20 @@ def check_schema(meta, nodes, edges, byid, errors, warn):
         in_v.setdefault(b, []).append((v, a))
 
     # W10: every live node has a kind of the profile; attributes are on the kind that carries them, with a value the
-    # method allows; `support` (assumption) and `missing` (open) are read by the engine, the others only by people
+    # method allows; `support` (assumption) and `missing` (open) are read by the engine, the others only by people.
+    # A field the method does not know, or a free attribute on a kind that does not carry it, is read by no tool: a
+    # light warning, so a misspelt attribute is seen, and a field nothing reads never blocks
     for n in live_nodes:
         nid, k = n["id"], n.get("kind")
         if k not in used:
             errors.append(f"W10 {nid} has no kind, or one not in meta.kinds: {k}")
             continue
+        for attr in n:
+            if attr not in NODE_FIELDS:
+                warn("W10", nid, f"{nid} carries `{attr}`, a field the method does not know: no tool reads it "
+                                 "(a misspelt attribute?)")
+            elif attr in CARRIED and k not in CARRIED[attr]:
+                warn("W10", nid, f"{nid} is {a_(k)}, which carries no `{attr}`: no tool reads it there")
         for attr, (carrier, values) in ENUMS.items():
             if attr in n and k != carrier:
                 errors.append(f"W10 {nid} is {a_(k)}, which carries no `{attr}`")
@@ -341,7 +351,7 @@ def run_lint(meta, nodes, edges, *, root, today=None, fixing=False, rev=None):
     # the evidence's records (W14, and the evidence line)
     rec = evidence_records.records(nodes, root, today, rev)
     for nid, text in rec["errors"]:
-        warn("W14", nid, f"{nid} {text}")
+        errors.append(f"W14 {nid} {text}")
     logic = Logic(meta, nodes, edges, byid, grid, dom, rec["stale"])
 
     # W12: a chosen decision that states no premise; meta.premise_ok excuses one node, with its reason
@@ -359,14 +369,26 @@ def run_lint(meta, nodes, edges, *, root, today=None, fixing=False, rev=None):
     for nid in unpremised(meta, nodes, edges):
         warn("W12", nid, f"{nid}: a chosen decision that states no premise")
 
+    # W5: an active assertion argued from its premises (an assumption with `support: premises`, or a goal argued from
+    # its sub-goals) that no evidence checks: no live evidence backs or contradicts it; asked where the profile has
+    # evidence. A `candidate` is asserted, not yet adopted, and is not asked.
+    if "evidence" in kinds_in(meta):
+        checked = {b for a, v, b, _ in links if v in ("backs", "contradicts")}
+        for n in live_nodes:
+            nid = n["id"]
+            derived = (n.get("kind") == "assumption" and n.get("support") == "premises") or (
+                n.get("kind") == "goal" and nid in logic.and_refined)
+            if derived and n.get("status", "active") == "active" and nid not in checked:
+                warn("W5", nid, f"{nid}: {a_(n['kind'])} argued from its premises that no evidence checks")
+
     # W13: a `contradicts` link that counts on no place; evidence that both backs and contradicts one node
     for a, v, b, _ in links:
         if v == "contradicts" and not any((a, b) in logic.at(e)[1].get("contradicts", []) for e in logic.elements):
-            warn("W13", a, f"{a} contradicts {b} on no place (their places do not meet)")
+            errors.append(f"W13 {a} contradicts {b} on no place (their places do not meet)")
     pairs = {(a, v, b) for a, v, b, _ in links}
     for a, v, b in sorted(pairs):
         if v == "backs" and (a, "contradicts", b) in pairs:
-            warn("W13", a, f"{a} both backs and contradicts {b}")
+            errors.append(f"W13 {a} both backs and contradicts {b}")
 
     # W15: a requirement or goal that serves nothing: it satisfies nothing, defends nothing and nothing requires it
     # (asked only where the profile has something for it to serve)
@@ -433,10 +455,13 @@ def run_lint(meta, nodes, edges, *, root, today=None, fixing=False, rev=None):
 
 
 def engine_summary(logic):
-    """How many assertions fail (and how many of those are contradicted by evidence), or are not argued yet, on some
-    place; how many threats are undefended, or defended only on credit, there."""
-    fails, open_, contra, undefended, credit = set(), set(), set(), set(), set()
+    """How many assertions fail (and how many of those are contradicted by evidence, named), or are not argued yet, on
+    some place (and how many of those their own evidence alone holds back on some place, named: `Logic.held_back`);
+    how many threats are undefended, or defended only on credit, there. A name list is printed only where its count
+    is not zero."""
+    fails, open_, contra, held, undefended, credit = set(), set(), set(), set(), set(), set()
     for e in logic.elements:
+        held |= logic.held_back(e)
         for n in logic.at(e)[0]:
             o = logic.outcome(n, e)
             if o == "fails":
@@ -449,9 +474,15 @@ def engine_summary(logic):
                 undefended.add(n)
             elif o == "defended on credit":
                 credit.add(n)
-    return (f"{len(fails)} assertion(s) fail somewhere ({len(contra)} contradicted by evidence), "
-            f"{len(open_ - fails)} more not argued yet somewhere; {len(undefended)} threat(s) undefended somewhere, "
-            f"{len(credit - undefended)} more defended on credit somewhere")
+
+    def named(ids):
+        return f": {', '.join(sorted(ids))}" if ids else ""
+    held -= fails
+    return (f"{len(fails)} assertion(s) fail somewhere ({len(contra)} contradicted by evidence{named(contra)}), "
+            f"{len(open_ - fails)} more not argued yet somewhere"
+            + (f" ({len(held)} held back by their evidence{named(held)})" if held else "")
+            + f"; {len(undefended)} threat(s) undefended somewhere, {len(credit - undefended)} more defended on credit "
+            "somewhere")
 
 
 def short_places(logic, nid, elems):

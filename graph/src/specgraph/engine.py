@@ -204,7 +204,7 @@ class Logic:
         return out
 
     # ---- the holding rule ---------------------------------------------------------------------------------------
-    def solve(self, e, forced=frozenset(), unbounded=False):
+    def solve(self, e, forced=frozenset(), unbounded=False, lenient=False):
         """(holds, possible, sure, maybe) at e, with the `forced` assertions made to fail, the `forced` threats left
         undefended and the `forced` evidence made not to stand and to stop counting. `possible` is what holds or is
         not argued yet; `sure` maps each assertion to the contradicting evidence that stands there, `maybe` to the
@@ -217,7 +217,9 @@ class Logic:
         contradict, `possible` with every one blocked that the last `holds` surely contradicts; `holds` only grows and
         `possible` only shrinks, so the rounds end. With no contradiction counting at e it is one round. A bounded
         assertion is kept out of the pessimistic pass only (at best not argued yet); `unbounded` reads the graph as if
-        evidence bounded nothing."""
+        evidence bounded nothing. `lenient` returns, instead, the set that one more pessimistic pass holds once the
+        rounds end, with nothing bounded and only the contradictions that surely stand blocking: what would hold were
+        no evidence to hold anything back (`held_back`)."""
         present, _ = self.at(e)
         req, sat, waiting, _ = self.links(e)
         obs, dfd = self.threats(e)
@@ -261,6 +263,8 @@ class Logic:
                     for n, xs in con.items()}
 
         if not con:
+            if lenient:
+                return fix(False, frozenset())
             return fix(False, bound), fix(True, frozenset()), {}, {}
         holds = set()
         while True:
@@ -271,6 +275,8 @@ class Logic:
             if new == holds:
                 break
             holds = new
+        if lenient:
+            return fix(False, {n for n, xs in sure.items() if xs})
         return holds, possible, {n: xs for n, xs in sure.items() if xs}, {n: xs for n, xs in maybe.items() if xs}
 
     def state(self, e, forced=frozenset()):
@@ -284,6 +290,17 @@ class Logic:
             self._state[e] = (h, p - h)
             self._contra[e] = (sure, maybe)
         return self._state[e]
+
+    def held_back(self, e):
+        """The assertions not argued yet at e that their own evidence holds back there: each is beyond the reach of
+        its backing at e, or contradicted by evidence that is stale or whose standing is not argued yet, and would hold
+        at e were no evidence to bound it or hold it back (`solve`'s `lenient` reading). One that something else also
+        keeps from holding (no satisfier, an undefended threat, an open) is not held back by its evidence alone, and
+        is not listed."""
+        _, unargued = self._states(e)
+        _, maybe = self._contra[e]
+        own = {n for n in unargued if n in self.bounded(e) or maybe.get(n)}
+        return own & self.solve(e, lenient=True) if own else set()
 
     def contradicted(self, nid, e):
         """(sure, maybe) for an assertion at e: the contradicting evidence that stands there, and the contradicting

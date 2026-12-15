@@ -687,6 +687,8 @@ def test_the_opinionated_layer_is_off_unless_asked(tmp_path, capsys):
     assert "Airone Giallo's author" not in agents(plain)
     assert "Airone Giallo's author" in agents(off_mode) and "Comments state invariants" not in agents(off_mode)
     assert "Comments state invariants" in agents(on_mode)
+    for rule in ("offer the name in one line", "never drops it"):
+        assert all((rule in " ".join(agents(p).split())) == (p is not plain) for p in (plain, off_mode, on_mode))
 
 
 def test_an_unanswered_slot_is_visible_and_an_answered_one_is_filled(tmp_path, capsys):

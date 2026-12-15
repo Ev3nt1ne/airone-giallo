@@ -303,3 +303,23 @@ def test_a_table_may_separate_with_spaces(tree):
     with contextlib.redirect_stdout(out):
         assert mp.main(["--table", str(tree.table), "--root", str(tree.root)]) == 0
     assert f"move {P}/build-notes.md -> {F}/build-notes.md" in out.getvalue()
+
+
+def test_links_by_id_name_no_path_and_the_index_follows_the_move(repo):
+    """A link through the index survives the move untouched; the index is not edited as a file but written again."""
+    import doc_ids
+    fm = "---\ntitle: {t}\nid: {i}\n---\n\n"
+    repo.write({"docs/spec.md": fm.format(t="Spec", i="ID-a91c04e7f2") + "## <a id=\"sec-3f9a1c04b2\"></a>Retry\n",
+                "docs/notes.md": fm.format(t="Notes", i="ID-0b1c2d3e4f") + "[spec](/ID.md#id-a91c04e7f2), "
+                                 "[retry](/ID.md#sec-3f9a1c04b2), [by path](spec.md)\n"}).stage()
+    doc_ids.refresh(repo.root, create=True, stage=True)
+    repo.commit()
+    code, out, _ = run_tool("move_paths", "docs/spec.md", "docs/design/spec.md", cwd=repo.root)
+    assert code == 0 and "ID.md" not in out, out          # the dry run plans no edit of the index
+    code, out, _ = run_tool("move_paths", "docs/spec.md", "docs/design/spec.md", "--apply", cwd=repo.root)
+    assert code == 0 and "ID.md: written again" in out, out
+    notes = repo.read("docs/notes.md")
+    assert "[spec](/ID.md#id-a91c04e7f2), [retry](/ID.md#sec-3f9a1c04b2), [by path](design/spec.md)" in notes
+    index = repo.read("ID.md")
+    assert "[docs/design/spec.md](docs/design/spec.md)" in index
+    assert "(docs/spec.md" not in index

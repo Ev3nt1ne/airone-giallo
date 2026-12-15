@@ -31,7 +31,6 @@ Exit 1 on any error, 2 on a bad argument or a tree that cannot be read. Standard
 
 import argparse
 import fnmatch
-import posixpath
 import re
 import shlex
 import sys
@@ -39,6 +38,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import airone_tree as at
+import doc_ids
 
 RUNGS = ("docs", "graph", "plan", "ai-docs", "agent")
 CUTS = ("none",) + RUNGS[:-1] + ("all",)
@@ -110,10 +110,13 @@ class Report:
     files: int = 0
     checked: int = 0
     external: int = 0
+    ids: bool = False
+    cited: int = 0          # IDs cited and checked
+    unchecked: int = 0      # other projects' IDs no checkout here could check
 
 
 class Tree:
-    def __init__(self, root, ladder, archive_dirs):
+    def __init__(self, root, ladder, archive_dirs, exempt=()):
         self.root, self.ladder = root, ladder
         self.files, self.subs = at.tracked(root)
         self.file_set = set(self.files)
@@ -122,6 +125,9 @@ class Tree:
             archive_dirs = [at.join(r, "archive") for r in [""] + self.subs]
         self.archives = [a.strip("/") for a in archive_dirs]
         self._text, self._anchors = {}, {}
+        # The IDs' rules, which wake when a repository of the tree holds an index (doc-ids).
+        self.ids = doc_ids.Checker(root, self.files, self.subs, self.archives, exempt, self.text)
+        self.ids_only = False
 
     def exists(self, path):
         return path in self.file_set or path in self.folders
@@ -153,9 +159,7 @@ class Tree:
 
 def resolve(tree, src, path):
     """The tracked path a link's path names, from the file `src`; None when it climbs out of the workspace."""
-    if path.startswith("/"):
-        return at.join(tree.base(src), path.lstrip("/"))
-    return at.join(posixpath.dirname(src), path)
+    return at.resolve_link(src, path, tree.subs)
 
 
 def written_paths(tree, src, line):
@@ -216,8 +220,14 @@ def check_file(tree, report, src):
         report.errors.append(f"{src}: cannot be read as UTF-8 text")
         return
     frozen = tree.archive_of(src) is not None
+    ids = tree.ids
+    index_file = src in ids.index_files()
     for link in at.links(text):
         target = link.target
+        if ids.handles(src, target):
+            continue  # an ID's citation, checked below through the index
+        if tree.ids_only:
+            continue
         if not target or at.is_external(target):
             report.external += 1
             continue
@@ -243,9 +253,15 @@ def check_file(tree, report, src):
         if dead:
             (report.frozen if frozen else report.errors).append(f"{where}: {dead}")
             continue
-        if resolved != src:
+        # The index links to every document, archived or private ones included, and is held to no side.
+        if resolved != src and not index_file:
             judge(tree, report, src, link.line, target, resolved, "links to")
-    if not frozen:
+    for c in ids.citations(src, text):
+        if c.problem:
+            (report.frozen if frozen else report.errors).append(f"{src}:{c.line}: {c.problem}")
+        elif c.target and c.target != src:
+            judge(tree, report, src, c.line, c.shown, c.target, "cites")
+    if not frozen and not tree.ids_only:
         for n, line in at.prose_lines(text):
             for shown, path in written_paths(tree, src, line):
                 if path != src:
@@ -262,8 +278,9 @@ def exempted(path, patterns):
     return False
 
 
-def check(root, ladder=None, archive_dirs=None, exempt=()):
-    tree = Tree(root, ladder, archive_dirs)
+def check(root, ladder=None, archive_dirs=None, exempt=(), ids_only=False):
+    tree = Tree(root, ladder, archive_dirs, exempt)
+    tree.ids_only = ids_only
     report = Report()
     # The command names the folder by its whole path, so it runs from wherever this check was run.
     for folder in at.unread(root, tree.subs):
@@ -274,6 +291,9 @@ def check(root, ladder=None, archive_dirs=None, exempt=()):
         if src.lower().endswith((".md", ".markdown")) and not exempted(src, exempt):
             report.files += 1
             check_file(tree, report, src)
+    report.ids = tree.ids.active
+    report.errors += tree.ids.findings()
+    report.cited, report.unchecked = tree.ids.cited, tree.ids.unchecked
     return report, tree
 
 
@@ -293,6 +313,7 @@ def parser():
                         "resolve only once written elsewhere")
     p.add_argument("--quiet", action="store_true", help="print the errors and the totals, not the warnings or the "
                                                         "archive's dead links")
+    p.add_argument("--ids-only", action="store_true", help="the IDs' rules alone, as doc-ids check runs them")
     return p
 
 
@@ -303,7 +324,7 @@ def main(argv=None):
         root = at.top(args.root or ".")
         if ladder and ladder.public_dir and not (root / ladder.public_dir).is_dir():
             raise at.Usage(f"--public {ladder.public_dir}: no such folder in {root}")
-        report, tree = check(root, ladder, args.archive, args.exempt)
+        report, tree = check(root, ladder, args.archive, args.exempt, args.ids_only)
     except at.Usage as e:
         print(e, file=sys.stderr)
         return 2
@@ -318,8 +339,15 @@ def main(argv=None):
     if ladder:
         form = (f"; the ladder: public side {ladder.public_dir}/" if ladder.public_dir
                 else f"; the ladder: cut after {ladder.cut}")
-    print(f"check-links: {report.files} Markdown file(s), {report.checked} relative link(s), {report.external} "
-          f"external skipped{form}")
+    name = "doc-ids check" if args.ids_only else "check-links"
+    links = "" if args.ids_only else (f", {report.checked} relative link(s), {report.external} external skipped")
+    ids = ""
+    if report.ids:
+        ids = f"; IDs: {report.cited} cited" + (f", {report.unchecked} of other projects unchecked"
+                                                 if report.unchecked else "")
+    elif args.ids_only:
+        ids = f"; IDs: none adopted (no {doc_ids.INDEX} in the tree), nothing to check"
+    print(f"{name}: {report.files} Markdown file(s){links}{form}{ids}")
     if report.frozen:
         print(f"{len(report.frozen)} dead link(s) inside the archive, information only: the archive is frozen, and "
               f"a link in it is rebuilt only with a row in its log")

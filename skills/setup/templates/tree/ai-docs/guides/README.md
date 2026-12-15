@@ -1,5 +1,6 @@
 ---
 title: Guides
+id: <ID-…>
 description: How things are done here; standing how-tos for the agent and the owner, reusable prompts, reference lists.
 type: index
 created: <YYYY-MM-DD>

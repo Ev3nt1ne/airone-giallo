@@ -1,5 +1,6 @@
 ---
 title: Status
+id: <ID-…>
 description: What work is open, what waits on the owner's decision, what is accepted but not built and what is deferred until when; each item named by an ID that never changes, with a link to its reason.
 type: status
 created: <YYYY-MM-DD>

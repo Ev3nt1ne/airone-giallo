@@ -3,6 +3,7 @@ file a check reads (frontmatter, headings and their anchors, links, code spans),
 comments. Standard library only.
 """
 
+import posixpath
 import re
 import shutil
 import subprocess
@@ -137,6 +138,14 @@ def join(folder, rel):
     return normal(f"{folder}/{rel}" if folder else rel)
 
 
+def resolve_link(src, path, subs):
+    """The path from the root that a link's path names, written in the file `src`: from the top of the repository
+    holding the file when it starts with /, else from the file's folder; None when it climbs out of the root."""
+    if path.startswith("/"):
+        return join(repo_of(src, subs), path.lstrip("/"))
+    return join(posixpath.dirname(src), path)
+
+
 # ---------------------------------------------------------------- Markdown
 
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
@@ -151,11 +160,27 @@ REFDEF_RE = re.compile(r"^ {0,3}\[[^\]\n]+\]:[ \t]*(<[^>\n]*>|\S+)")
 HTML_ANCHOR_RE = re.compile(r"<a\s[^>]*?\b(?:name|id)\s*=\s*[\"']([^\"']+)[\"']", re.I)
 HTML_ID_RE = re.compile(r"<[a-z][^>]*?\bid\s*=\s*[\"']([^\"']+)[\"']", re.I)
 SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+# Links by identity (the `markdown-docs` skill, §1 and §6): a document's ID in its frontmatter, `ID-` and 10 lowercase
+# hexadecimal digits; a section's anchor, written by `doc-ids section` before the heading's text, where it leaves the
+# heading's own anchor as it was.
+DOC_ID_RE = re.compile(r"^ID-[0-9a-f]{10}$")
+SEC_TAG_RE = re.compile(r"<a id=\"(sec-[0-9a-f]{10})\"></a>")
+
+
+def without_ids(text):
+    """The text without what giving IDs adds, which is not an edit of its content: the frontmatter's `id:` line and
+    every section anchor."""
+    lines = text.splitlines()
+    end = frontmatter_end(lines)
+    kept = [line for i, line in enumerate(lines)
+            if not (end is not None and 0 < i < end and re.match(r"^id:(\s|$)", line))]
+    return SEC_TAG_RE.sub("", "\n".join(kept))
 
 
 def frontmatter_end(lines):
-    """The index of the line closing a leading frontmatter block, or None when the file opens with none."""
-    if not lines or lines[0].rstrip() != "---":
+    """The index of the line closing a leading frontmatter block, or None when the file opens with none. A byte-order
+    mark before the block is read through, as YAML readers and forges do."""
+    if not lines or lines[0].removeprefix("\ufeff").rstrip() != "---":
         return None
     for i in range(1, len(lines)):
         if lines[i].rstrip() in ("---", "..."):
@@ -260,25 +285,33 @@ def slug(heading):
     return text.replace(" ", "-")
 
 
-def anchors(text):
-    """Every anchor a link may name in this file: each heading's slug, a repeated one numbered -1, -2 as forges do,
-    and every HTML id or name."""
-    seen, out = {}, set()
+def heading_anchors(text):
+    """[(the line of its text, its raw text, its anchor as forges make it)] of every heading, ATX and setext, in
+    order: a repeated slug numbered -1, -2 across both kinds, as forges number them."""
+    seen, out = {}, []
     prev = None
     for n, line in prose_lines(text):
         heading = None
         m = ATX_RE.match(line)
         if m:
-            heading = m.group(2) or ""
-        elif prev is not None and SETEXT_RE.match(line) and prev.strip() and not ATX_RE.match(prev) \
-                and not prev.lstrip().startswith(("|", "-", "*", ">")):
-            heading = prev.strip()
-        prev = line
+            heading = (n, m.group(2) or "")
+        elif prev is not None and SETEXT_RE.match(line) and prev[1].strip() and not ATX_RE.match(prev[1]) \
+                and not prev[1].lstrip().startswith(("|", "-", "*", ">")):
+            heading = (prev[0], prev[1].strip())
+        prev = (n, line)
         if heading is not None:
-            base = slug(heading)
+            base = slug(heading[1])
             count = seen.get(base, 0)
-            out.add(base if count == 0 else f"{base}-{count}")
+            out.append((heading[0], heading[1], base if count == 0 else f"{base}-{count}"))
             seen[base] = count + 1
+    return out
+
+
+def anchors(text):
+    """Every anchor a link may name in this file: each heading's slug, a repeated one numbered -1, -2 as forges do,
+    and every HTML id or name."""
+    out = {name for _, _, name in heading_anchors(text)}
+    for _, line in prose_lines(text):
         for rx in (HTML_ANCHOR_RE, HTML_ID_RE):
             out.update(rx.findall(line))
     return out

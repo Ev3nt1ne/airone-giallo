@@ -40,7 +40,8 @@ TIME_FORM = "YYYY-MM-DDTHH:MM:SS+00:00"
 STATUSES = ("active", "closed", "superseded")
 # Exempt anywhere, by name; and at the top of each repository, by path.
 EXEMPT_NAMES = ("AGENTS.md", "CLAUDE.md")
-EXEMPT_TOP = ("RATIONALE.md", ".claude/", "human-docs/", "sources/", ".github/")
+# ID.md is written by doc-ids, never by hand, and doc-ids checks it.
+EXEMPT_TOP = ("RATIONALE.md", ".claude/", "human-docs/", "sources/", ".github/", "ID.md")
 ARCHIVE_OWN = ("README.md", "LOG.md")
 PLAN_MARK = "\U0001F53B"
 
@@ -104,8 +105,9 @@ class Rules:
     def __init__(self, statuses=STATUSES, types=None, markers=True):
         self.statuses, self.types, self.markers = tuple(statuses), tuple(types or ()), markers
 
-    def document(self, path, text):
-        """The findings on one document's text."""
+    def document(self, path, text, ids=True):
+        """The findings on one document's text; `ids` when its repository adopted IDs, so `id:` is held to their
+        form."""
         fm = at.frontmatter(text)
         if fm is None:
             return [f"{path}: no frontmatter block opening the file (--- on the first line, closed by a second ---)"]
@@ -126,6 +128,10 @@ class Rules:
                        f"{', '.join(self.statuses)}")
         if self.types and f.get("type") and f["type"] not in self.types:
             out.append(f"{path}:{fm.lines['type']}: `type:` {f['type']!r} is not one of {', '.join(self.types)}")
+        # The `id:` field is the kit's only where the repository adopted IDs (holds ID.md); elsewhere another tool's.
+        if ids and "id" in f and not at.DOC_ID_RE.match(f["id"]):
+            out.append(f"{path}:{fm.lines['id']}: `id:` {f['id']!r} is not `ID-` and 10 lowercase hexadecimal "
+                       f"digits; draw one with doc-ids new")
         if "tags" in f:
             out += self.tags(path, fm)
         if "archived" in f:
@@ -169,9 +175,9 @@ class Rules:
             return [f"{path}:{fm.lines['archived']}: `archived:` {stamp!r} is not a time {TIME_FORM}"]
         return []
 
-    def changed(self, path, new, old):
+    def changed(self, path, new, old, ids=True):
         """The findings on a document against its earlier text."""
-        out = self.document(path, new)
+        out = self.document(path, new, ids)
         nf, of = at.frontmatter(new), at.frontmatter(old)
         if nf is None or of is None:
             return out
@@ -179,6 +185,11 @@ class Rules:
         if oc is not None and nc != oc:
             out.append(f"{path}: `created:` moved from {oc} to {nc}; it is written once and never changes, not on a "
                        f"move or a rewrite")
+        ni, oi = nf.fields.get("id"), of.fields.get("id")
+        # Only an ID of the kit's form is fixed for good; another tool's value may be replaced or taken out.
+        if oi and at.DOC_ID_RE.match(oi) and ni != oi:
+            out.append(f"{path}: `id:` {'moved from ' + oi + ' to ' + ni if ni else oi + ' was taken out'}; a "
+                       f"document's ID is written once and never changes, so every citation of it keeps resolving")
         nu, ou = nf.fields.get("updated"), of.fields.get("updated")
         if without_updated(new) != without_updated(old) and nu == ou:
             out.append(f"{path}: the document changed and `updated:` still reads {ou}; set it in the same commit: "
@@ -189,7 +200,9 @@ class Rules:
 
 
 def without_updated(text):
-    """The text with the frontmatter's `updated:` line taken out: what a change to the document is measured on."""
+    """The text with the frontmatter's `updated:` line taken out, and what giving IDs adds (the `id:` line, the
+    section anchors): what a change to the document is measured on."""
+    text = at.without_ids(text)
     lines = text.splitlines()
     end = at.frontmatter_end(lines)
     if end is None:
@@ -197,13 +210,20 @@ def without_updated(text):
     return "\n".join(line for i, line in enumerate(lines) if not (0 < i < end and line.startswith("updated:")))
 
 
-def check_one(rules, scope, path, new, old):
+def check_one(rules, scope, path, new, old, ids=True):
     kind = scope.kind(path)
     if kind is None:
         return []
     if kind == "archived":
         return rules.archived(path, new)
-    return rules.document(path, new) if old is None else rules.changed(path, new, old)
+    return rules.document(path, new, ids) if old is None else rules.changed(path, new, old, ids)
+
+
+def adopted(files, subs):
+    """Whether a path's repository adopted IDs: it holds an ID.md at its top (doc-ids' rule, read here directly)."""
+    listed = set(files)
+    tops = {t for t in [""] + list(subs) if at.join(t, "ID.md") in listed}
+    return lambda path: at.repo_of(path, subs) in tops
 
 
 def show(root, spec):
@@ -238,6 +258,7 @@ def run(root, mode, rules, scope_args, rev_range=None):
     """Return (findings, how many documents were read, what was read)."""
     files, subs = at.tracked(root)
     scope = Scope(subs, *scope_args)
+    ids = adopted(files, subs)
     findings, count = [], 0
     if mode == "all":
         for path in files:
@@ -249,7 +270,7 @@ def run(root, mode, rules, scope_args, rev_range=None):
                 findings.append(f"{path}: cannot be read as UTF-8 text: {e}")
                 continue
             count += 1
-            findings += check_one(rules, scope, path, text, None)
+            findings += check_one(rules, scope, path, text, None, ids(path))
         return findings, count, "every tracked document"
     if mode == "staged":
         has_head = at.git(root, "rev-parse", "--verify", "-q", "HEAD").returncode == 0
@@ -272,7 +293,7 @@ def run(root, mode, rules, scope_args, rev_range=None):
             continue
         old = show(root, f"{base}:{old_path}") if base and old_path else None
         count += 1
-        findings += check_one(rules, scope, path, new, old)
+        findings += check_one(rules, scope, path, new, old, ids(path))
     return findings, count, what
 
 

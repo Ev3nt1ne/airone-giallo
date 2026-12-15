@@ -15,6 +15,7 @@ instruction file.
 ```markdown
 ---
 title: Crash-safe saving
+id: ID-a91c04e7f2
 description: How the editor keeps a saved document through a crash, and the two designs that were rejected.
 type: design
 status: active                       # only on types with a lifecycle
@@ -25,6 +26,10 @@ tags: [saving, journal]
 ```
 
 - `title:` is what tools display and a fuzzy search matches.
+- `id:` `ID-` and 10 random lowercase hexadecimal digits, drawn when the document is created (`doc-ids new`, in
+  Airone Giallo's `tools/`), written once and never changed, not on a move, a rename or a rewrite. *Every link cites
+  the ID (§6), so a document keeps its links wherever it moves, the archive included.* One prefix for every
+  document: the kind stays in `type:`, and a folder's `README.md` stands for its folder.
 - `description:` is the line a reader uses to decide whether to open the file. Write it last.
 - `type:` answers "every decision record" without reading anything. The project fixes the list.
 - `status:` is the document's lifecycle (`active`, `closed`, `superseded` by default), only on types that can be
@@ -104,15 +109,43 @@ The project fixes its own markers, one meaning each, in its instruction file.
 
 ## 6. Paths, links, moving
 
-- A path in prose is written from the project root (`DOCS/design.md`). A link's target follows the renderer, on
-  most forges relative to the linking file.
-- Move with `git mv`, then fix the links that point in: `rg -n 'old-name.md' -g '*.md'`, ripgrep because it honours
-  the `.ignore` that keeps the archive out, where a plain `grep -r` would list frozen links to repair. *A bare move
-  leaves every inbound link dead, and nothing warns.*
+- A link to a document cites its ID through the index: `[crash-safe saving](/ID.md#id-a91c04e7f2)`, the anchor the
+  ID in lower case. *A path breaks when the file moves, and inside the frozen archive or another repository nobody can
+  repair it; an ID never moves.* `ID.md`, at the repository's top, lists every ID with the path it names now; one
+  click lands on its row, a second on the file. It is written by `doc-ids index` and the commit's hook, never by hand.
+- Documents are always linked by ID; the choice between a link and prose is for sections only. *Linking a document
+  costs no more than naming it, and only the link is checked.*
+- Link a section by its `SEC-` ID when the reference matters and must not break; name it in prose when you are only
+  saying roughly where something is. *A link is checked and survives a move; prose is neither, which is fine for a
+  pointer nobody depends on.*
+- A section gets its ID when it is first linked, `doc-ids section ID-… "Its heading"`, which writes the anchor
+  before the heading's text and prints the link: `[retry on timeout](/ID.md#sec-3f9a1c04b2)`. Adding it is not a
+  substantive edit: `updated:` stays, and it may go into a document you do not own. *An anchor changes nothing a
+  reader sees, and the section's author loses nothing to it.*
+- A section ID once given is never removed, even when nothing cites it any more. *An archived document may still
+  cite it, and an archived document is never edited.*
+- A section in a document that cannot be edited (archived, the owner's notes, another repository) is cited by the
+  document's ID and named in prose, unchecked. *Its anchor would be an edit nobody may make.*
+- Another project's document is cited as `<project>:ID-…`, resolved and checked through `id-projects.txt` (a line
+  per project: its name and where its checkout lives), or as a link to its `ID.md` on the forge. *Random IDs are
+  unique across projects, so the name says where to look and the ID what to find.*
+- A file that is not a document (a script, an image, a data file) is linked by path. A path in prose is written from
+  the project root (`DOCS/design.md`). A link's target follows the renderer, on most forges relative to the linking
+  file.
+- Move with `git mv`, or Airone Giallo's `move-paths`, which also re-points the path links. A link by ID needs
+  nothing: the index is written again at the commit, and `check-links` fails on one that no longer matches. *The
+  index is the one place a path is written, so it is the one place a move changes.*
+- Archiving moves the file and keeps its `id:`, so every link to it still lands, from live documents and from the
+  archive alike. *An archived document's own links are frozen, and only an ID still points at the right file when
+  their targets move later.*
+- Where the documents are linked by path (a project that has not adopted IDs; `doc-ids adopt` moves one over, a dry
+  run first), a move is followed by fixing the links that point in: `rg -n 'old-name.md' -g '*.md'`, ripgrep because
+  it honours the `.ignore` that keeps the archive out, where a plain `grep -r` would list frozen links to repair. *A
+  bare move leaves every inbound link dead, and nothing warns.*
 - Run anything that rewrites files on a clean tree, so `git checkout -- .` undoes it.
 - A frozen folder (an archive kept unchanged) gets its dead links reported, not repaired.
-- Finish every move by proving no local link is dead. Airone Giallo's `check-links` (in `tools/`) does it, anchors and
-  the ladder's sides included; without it, this loop, no output being the bar:
+- Finish every move by proving no local link is dead. Airone Giallo's `check-links` (in `tools/`) does it, anchors,
+  IDs and the ladder's sides included; without it, this loop, no output being the bar:
 
 ```sh
 find . -name '*.md' -not -path './.git/*' | while read -r f; do

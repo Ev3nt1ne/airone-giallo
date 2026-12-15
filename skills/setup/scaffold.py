@@ -23,8 +23,14 @@ top of each repository `.ignore` with the line `archive/`, `archive/README.md` a
 on each rung's side `ai-docs/` with its five places (the status file and the handoff when chosen), a README in `plan/`
 and in `docs/` only when the folder is new, `docs/glossary.md` and `docs/invariants.md` when absent, and `graph.yml`
 through `specgraph init`; outside the ladder `human-docs/README.md` and the `sources/README.md` manifest, each on its chosen
-side; with `agent_layer: both`, a contributors' AGENTS.md and CLAUDE.md in the public folder. It copies no script into
-the project: the checks are Airone Giallo's installed commands.
+side; with `agent_layer: both`, a contributors' AGENTS.md and CLAUDE.md in the public folder; and at the top of each
+repository `ID.md`, the index of the documents' IDs, the project's own listed with them. Every document it writes is
+born with its own `id:`, and its links to the others it writes, and the instruction files' links to them, go through
+the index (`markdown-docs` §6), read and written with the `doc-ids` tool's own code. While the project holds a
+document without an ID (the setup skill offers `doc-ids adopt` before the script), no index is written and every link
+stays a path. An existing index is written again, never refused; after a split it is drawn up again from the moved
+files. It copies no script into the project: the checks are Airone
+Giallo's installed commands.
 
 The rule it exists to obey: never report success for a step it did not perform. Every step is reported as done,
 kept, skipped or failed, and the exit code follows the report: 0 when every step was done or kept, 1 when any was
@@ -64,6 +70,8 @@ REPO = HERE.parent.parent
 STATUS_TEMPLATES = TEMPLATES / "tree" / "ai-docs"
 ARCHIVE_TEMPLATES = TEMPLATES / "tree" / "archive"
 HANDOFF_TEMPLATE = REPO / "skills" / "handoff" / "references" / "handoff-template.md"
+# A document's ID slot in a template's frontmatter: the tree's form, and the handoff template's.
+ID_SLOTS = ("<ID-…>", "[to fill: ID-…, drawn by doc-ids new]")
 
 MODES = ("conductor", "four-hands")
 # The ladder, bottom up: rung n is RUNGS[n - 1]. A cut names the last public rung; CUTS[i] makes rungs 1..i public.
@@ -75,7 +83,7 @@ ARCHIVE = "archive"
 SIDES = ("private", "public")
 LAYERS = ("private", "public", "both")
 # Names the workspace root uses for itself, so the public folder cannot take one of them.
-ROOT_NAMES = {"ai-docs", "archive", "human-docs", "sources", "docs", "plan", "graph.yml", ".claude", ".git",
+ROOT_NAMES = {"ai-docs", "archive", "human-docs", "sources", "docs", "plan", "graph.yml", ".claude", ".git", "ID.md",
               "AGENTS.md", "CLAUDE.md", "RATIONALE.md", "local-machine.md", ".ignore", ".gitignore", ".gitmodules"}
 GRAPHS = ("none", "lite", "full")
 # The files an agent tool loads as a folder's instructions (Claude Code: CLAUDE.md and .claude/CLAUDE.md; others:
@@ -494,7 +502,9 @@ def context(a, lay, disk):
     lint = ""
     if graph_file:
         lint = "`specgraph lint`" if graph_file == "graph.yml" else f"`specgraph lint --graph {graph_file}`"
-    checks = [lint] if lint else []
+    # The ID index first, written again and staged, so the link check reads it as the commit will hold it.
+    ids = "`doc-ids index --stage`" + (", in the repository being committed" if lay.two else "")
+    checks = [ids] + ([lint] if lint else [])
     if a["status"]:
         graph_flag = f" --graph {graph_file}" if graph_file else ""
         checks.append(f"`check-status {status_file} {closed_file}{graph_flag}`")
@@ -521,7 +531,7 @@ def context(a, lay, disk):
     # The contributors' file sits in the public folder and names paths from there, public rungs only.
     def local(path):
         return path[len(lay.public_dir) + 1:] if lay.form == "two" else path
-    c_checks = []
+    c_checks = ["`doc-ids index --stage`"]
     if graph_file and lay.public("graph"):
         c_checks.append("`specgraph lint`")
     if a["status"] and lay.public("ai-docs"):
@@ -552,7 +562,7 @@ def context(a, lay, disk):
         "sides": sides_in_words(a, lay), "layer_public": lay.agent_layer == "public",
         "commands": join([code(c) for c, on in (("specgraph", graph_file), ("check-status", a["status"]),
                                                     ("check-archive", True), ("check-links", True),
-                                                    ("check-frontmatter", True)) if on]),
+                                                    ("check-frontmatter", True), ("doc-ids", True)) if on]),
         "two_repos": lay.two, "public_dir": lay.public_dir, "contributors": lay.agent_layer == "both",
         "status": a["status"], "handoff": a["handoff"], "graph_on": bool(graph_file), "graph_file": graph_file,
         "status_file": status_file, "closed_file": closed_file, "handoff_state": handoff_state,
@@ -577,6 +587,8 @@ def context(a, lay, disk):
         "c_graph": local(graph_file) if graph_file and lay.public("graph") else "",
         "c_plan": local(plan_dir) + "/" if lay.public("plan") else "",
         "c_checks": "; ".join(c_checks),
+        # The project's own documents without an ID: while any is left, no index and no link by ID (born_linked).
+        "unadopted": documents_without_id(lay, disk),
     }
 
 
@@ -594,10 +606,12 @@ class Step:
     backup: str = ""         # for an old instruction file: its backup's path, written and checked before the step
     remove: bool = False     # for an old instruction file the setup does not replace: removed once backed up
     move_to: str = ""        # for the agent tool's files of the public folder: their place at the workspace's root
+    generated: bool = False  # a file that holds only what the documents say (the ID index): written again, never refused
 
 
 def stamp_frontmatter(text, now):
-    """Fill the date slots of the leading frontmatter only; the same slots further down are examples of an entry."""
+    """Fill the date slots and the ID slot of the leading frontmatter only; the same slots further down are examples
+    of an entry. Each document gets its own random ID, as `doc-ids new` draws one (markdown-docs §1)."""
     if not text.startswith("---\n"):
         return text
     end = text.index("\n---\n", 4)
@@ -606,7 +620,124 @@ def stamp_frontmatter(text, now):
         head = head.replace(slot, now.strftime("%Y-%m-%dT%H:%M:%S+00:00"))
     for slot in ("<YYYY-MM-DD>", "[to fill: YYYY-MM-DD]"):
         head = head.replace(slot, now.strftime("%Y-%m-%d"))
+    for slot in ID_SLOTS:
+        if slot in head:
+            head = head.replace(slot, tool("doc_ids").draw("ID", set()))
     return head + text[end:]
+
+
+def id_subs(lay):
+    """The repositories nested in the workspace, for the IDs: the public one whenever there are two, so it gets an
+    index of its own, its documents' links by ID resolving inside it once it is published."""
+    return [lay.public_dir] if lay.two else []
+
+
+def existing_documents(lay, disk):
+    """{path: text} of the Markdown documents the project holds on disk, the archived ones included, as
+    check-frontmatter reads what a document is: the files git lists in each repository (tracked, or untracked and not
+    ignored), or, without git, every file outside a dot-folder. An archived file keeps the ID it had, so the index
+    lists it, as `doc-ids index` does."""
+    subs = id_subs(lay)
+    scope = tool("check_frontmatter").Scope(subs, lay.archives)
+    paths = set()
+    for top in [""] + [s for s in subs if disk(s).is_dir()]:
+        root = disk(top)
+        listed = git_run(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard") \
+            if shutil.which("git") and (root / ".git").exists() else None
+        if listed is not None and listed.returncode == 0:
+            names = [n for n in zsplit(listed.stdout) if not n.endswith("/")]
+        else:
+            names = [p.relative_to(root).as_posix() for p in root.rglob("*")
+                     if p.is_file() and not any(part.startswith(".") for part in p.relative_to(root).parts)]
+        paths |= {f"{top}/{n}" if top else n for n in names}
+    out = {}
+    for path in sorted(paths):
+        if not path.lower().endswith((".md", ".markdown")) or path.endswith("local-machine.md") \
+                or scope.kind(path) is None:
+            continue
+        try:
+            out[path] = disk(path).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            out[path] = ""
+    return out
+
+
+def documents_without_id(lay, disk):
+    """The project's own documents that carry no `id:`. While one is left, an index would make the link check refuse
+    it, and only the owner may rule that their documents be rewritten (`doc-ids adopt`). Another tool's `id:` (a site
+    generator's `id: intro`) is no ID of the kit, so it counts here; an archived file needs none."""
+    at = tool("airone_tree")
+    scope = tool("check_frontmatter").Scope(id_subs(lay), lay.archives)
+    out = []
+    for path, text in existing_documents(lay, disk).items():
+        fm = at.frontmatter(text)
+        if scope.kind(path) == "document" and not (fm and at.DOC_ID_RE.match(fm.fields.get("id", ""))):
+            out.append(path)
+    return out
+
+
+def index_texts(lay, disk, index_paths, record=None):
+    """Write each index again from the documents on disk as they are now: after the split, the files moved into the
+    public repository are listed at their new paths. Through the run's record when given, so the undo reaches it."""
+    ids_tool = tool("doc_ids")
+    subs = id_subs(lay)
+    index = ids_tool.Index.from_texts(existing_documents(lay, disk), subs, lay.archives)
+    for path in index_paths:
+        top = path[:-len(ids_tool.INDEX)].rstrip("/")
+        text = index.render(top)
+        if record is not None:
+            record.write(path, text.encode("utf-8"))
+        else:
+            disk(path).write_text(text, encoding="utf-8")
+
+
+def born_linked(steps, lay, disk, unadopted=()):
+    """The documents the run writes linked to each other by ID, and the index of each repository: a link from one
+    of them to another (or from an instruction file to one) becomes `/ID.md#id-…`, and each repository's top gets the
+    ID.md that resolves it, written again at every commit by `doc-ids index --stage`. A record kept as it is on disk
+    keeps its own text; it is indexed as it stands. When the project already holds documents without an ID
+    (`unadopted`), the documents are still born with theirs but keep their links by path and no index is written:
+    `doc-ids adopt`, with the owner's yes, moves the whole project over, the setup's documents with it."""
+    ids_tool = tool("doc_ids")
+    if unadopted:
+        steps.append(Step(ids_tool.INDEX, "", kept=f"not written: {plural(len(unadopted), 'document')} of the "
+                          f"project's own carry no ID, so the documents link by path for now; doc-ids adopt, with the "
+                          f"owner, moves the project over and writes the index"))
+        return
+    at = tool("airone_tree")
+    subs = id_subs(lay)
+    scope = tool("check_frontmatter").Scope(subs, lay.archives)
+    written = [s for s in steps if s.make and s.path.lower().endswith(".md")]
+    # The project's own documents, all with their IDs here (an adopted project), are indexed and linked to as well.
+    texts = existing_documents(lay, disk)
+    for s in written:
+        if scope.kind(s.path) is None or s.path.endswith("local-machine.md"):
+            continue
+        kept = s.record and disk(s.path).is_file()
+        texts[s.path] = disk(s.path).read_text(encoding="utf-8") if kept else s.make()
+    doc_ids = {}
+    for path, text in texts.items():
+        fm = at.frontmatter(text)
+        if fm and at.DOC_ID_RE.match(fm.fields.get("id", "")):
+            doc_ids[path] = fm.fields["id"]
+    for s in written:
+        instruction = PurePosixPath(s.path).name == "AGENTS.md"
+        if s.path not in texts and not instruction:
+            continue
+        if s.record and disk(s.path).is_file():
+            continue
+        text = ids_tool.linked_by_id(s.path, texts.get(s.path) or s.make(), doc_ids, subs)
+        if instruction:
+            text = rewrap(text)  # an instruction file is filled to the line length, and a link changes its length
+        if s.path in texts:
+            texts[s.path] = text
+        s.make = (lambda t: lambda: t)(text)
+    index = ids_tool.Index.from_texts(texts, subs, lay.archives)
+    for top in [""] + subs:
+        text = index.render(top)
+        steps.append(Step(f"{top}/{ids_tool.INDEX}" if top else ids_tool.INDEX,
+                          "the documents' IDs and where each is, written again at every commit by doc-ids index",
+                          (lambda t: lambda: t)(text), generated=True))
 
 
 def replace_once(text, old, new, source):
@@ -662,6 +793,16 @@ def first_state(block, a, lay, ctx, now, log_name, slotted):
         step = "Agree the first piece of work with the owner" + (
             f", and record it in `{ctx['status_file']}`." if a["status"] else ".")
         prompt = "Propose the first piece of work, from what the repository holds."
+    if ctx["unadopted"]:
+        # The documents link by path until the owner rules that their own be rewritten.
+        adopt = "moving the project's documents over to IDs, `doc-ids adopt` (a dry run, then `--apply`)"
+        open_for_owner = adopt if open_for_owner == "none" else f"{open_for_owner}; {adopt}"
+        if not slotted:
+            step = ("Move the project's documents over to IDs with the owner: show what `doc-ids adopt` would do, "
+                    "then run it with `--apply` on their yes" + (
+                        f", the public repository first (`--root {lay.public_dir}`)" if lay.form == "two" else "")
+                    + ".")
+            prompt = "Move the documents over to IDs with me: show me the dry run of doc-ids adopt first."
     if a["carry"]:
         # The archive is named as a category, never by a file in it, as a live document must; and the old file by its
         # name as text, since in backticks its name is the agent layer's own file, the rung above the handoff.
@@ -703,7 +844,11 @@ def handoff_files(a, lay, ctx, now, slotted):
                            f"found {len(blocks)}")
     log_name = f"log-{a['stage']}.md"
     state = first_state(blocks[0], a, lay, ctx, now, log_name, slotted)
-    log, entry, _ = blocks[1].replace("[to fill: stage]", a["stage"]).partition("\n## ")
+    # The log's link to the state is written as a path here and made an ID link with every other link (born_linked).
+    log = replace_once(blocks[1].replace("[to fill: stage]", a["stage"]),
+                       "[current.md]([to fill: /ID.md#id-…, current.md's ID in lower case])",
+                       "[current.md](current.md)", HANDOFF_TEMPLATE)
+    log, entry, _ = log.partition("\n## ")
     if not entry:
         raise RuntimeError(f"{HANDOFF_TEMPLATE}: expected the log's entry under a `## ` heading")
     return stamp_frontmatter(state, now), stamp_frontmatter(log, now), log_name
@@ -794,6 +939,7 @@ def allowlist(a, lay, moved=()):
     lines = ["# Airone Giallo: the private workspace's allowlist. Everything is ignored unless re-included below,",
              "# so nothing private is committed without being named first; local-machine.md stays ignored.",
              "/*", "!/.gitignore", "!/.gitmodules", "!/.ignore", "!/AGENTS.md", "!/CLAUDE.md", "!/RATIONALE.md",
+             "!/ID.md",
              *(("# the agent tool's folder, moved in from the public folder; settings.local.json stays personal",
                 "!/.claude/", "/.claude/settings.local.json") if ".claude" in moved else
                ("# the project's skills, and nothing else of the agent tool's folder",
@@ -871,12 +1017,12 @@ def plan(a, lay, ctx, now, disk):
     for place, what in (("design", "what was decided, and why"), ("findings", "what was observed"),
                         ("guides", "how a thing is done here")):
         steps.append(Step(f"{ai}/{place}/README.md", what, tree(f"ai-docs/{place}/README.md"), record=True))
-    archive_log_text = archive_log(now)
     for d in lay.archives:
+        # Each log its own text: each is a document with its own ID.
         steps += [Step(f"{d}/README.md", "this repository's archive: what it is", tree("archive/README.md"),
                        record=True),
                   Step(f"{d}/LOG.md", "the archive's log: changes to archived files, vocabulary conflicts",
-                       lambda: archive_log_text, record=True)]
+                       (lambda t: lambda: t)(archive_log(now)), record=True)]
 
     for rung in ("docs", "graph", "plan"):
         if rung == "graph":
@@ -936,6 +1082,7 @@ def plan(a, lay, ctx, now, disk):
     # `.claude/CLAUDE.md` out of the folder they leave.
     for name in agent_files(lay, disk):
         steps.append(Step(f"{lay.public_dir}/{name}" + ("/" if name == ".claude" else ""), "", move_to=name))
+    born_linked(steps, lay, disk, ctx["unadopted"])
     # The workspace root first, then the public folder: the order the dry run is read in.
     return sorted(steps, key=lambda s: lay.form == "two" and s.path.startswith(lay.public_dir + "/"))
 
@@ -1237,7 +1384,7 @@ def run(a, target, dry_run, force, out=None):
         return 1
 
     existing = [s for s in steps if not s.lines and not s.kept and not s.backup and not s.move_to
-                and disk(s.path).exists()]
+                and not s.generated and disk(s.path).exists()]
     if existing and not force:
         print("REFUSED  these files exist; nothing was written. Read them, keep what the owner wants, then rerun "
               "with --force (records are kept even then):", file=out)
@@ -1943,7 +2090,8 @@ def run_private(a, lay, target, dry_run, force, out):
     for name in (PUBLIC_PATHS_FILE, MARKERS_FILE):
         if (target / name).exists():
             problems.append(f"{name} exists, and the setup writes its own; merge it by hand with the owner")
-    existing = [s.path for s in steps if not s.lines and not s.kept and not s.backup and disk(s.path).exists()]
+    existing = [s.path for s in steps if not s.lines and not s.kept and not s.backup and not s.generated
+                and disk(s.path).exists()]
     if existing and not force:
         problems.append("these files exist; read them, keep what the owner wants, then rerun with --force (records "
                         "are kept even then): " + ", ".join(existing))
@@ -2428,6 +2576,9 @@ def split_now(a, lay, target, sv, steps, prows, now, out):
     record.write(PUBLIC_PATHS_FILE, sides.text().encode("utf-8"))
     record.write(MARKERS_FILE, markers_text(a).encode("utf-8"))
     record.write(".gitmodules", gitmodules_with(target, pub))
+    # The indexes were drawn up before the split; the documents moved into the public repository are listed again at
+    # their new paths, with both repositories' ignore rules in place.
+    index_texts(lay, lambda rel: target / rel, [s.path for s in steps if s.generated], record)
     failed = []
     # What stayed private and was ignored before the run must still be ignored, or staging would start tracking it:
     # nothing untracked and not ignored may sit under what was ignored before (a folder listed as ignored may hold

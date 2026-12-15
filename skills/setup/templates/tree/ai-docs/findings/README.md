@@ -1,5 +1,6 @@
 ---
 title: Findings
+id: <ID-…>
 description: What was observed (measurements, reviews, audits), each dated, with its method and its rerun command.
 type: index
 created: <YYYY-MM-DD>

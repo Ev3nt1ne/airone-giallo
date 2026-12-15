@@ -10,6 +10,7 @@ source.
 ```markdown
 ---
 title: Handoff, the current state
+id: [to fill: ID-…, drawn by doc-ids new]
 description: Where the project stands at the last close, and nothing else.
 type: log
 status: active
@@ -65,6 +66,7 @@ Prompt to paste:
 ```markdown
 ---
 title: Handoff log, [to fill: stage]
+id: [to fill: ID-…, drawn by doc-ids new]
 description: One entry per session close in [to fill: stage], newest first; appended, never edited.
 type: log
 status: active
@@ -75,7 +77,7 @@ updated: [to fill: YYYY-MM-DDTHH:MM:SS+00:00]
 # Handoff log, [to fill: stage]
 
 One entry per close, newest first. Appended, never edited; a correction is a new entry that names the one it
-corrects. The current state is in [current.md](current.md).
+corrects. The current state is in [current.md]([to fill: /ID.md#id-…, current.md's ID in lower case]).
 
 ## [to fill: YYYY-MM-DD] ([to fill: session]) — [to fill: title]
 

@@ -15,6 +15,7 @@ import importlib.util
 import json
 import os
 import random
+import re
 import shutil
 import string
 import subprocess
@@ -1315,3 +1316,25 @@ def test_a_folder_without_commits_is_refused_for_the_private_history(tmp_path):
     rc, out = scaffold(root, ANSWERS, env=env)
     assert rc == 1 and "REFUSED" in out and "no commits" in out, out
     assert not (root / "public").exists()
+
+
+@needs_gitleaks
+@pytest.mark.parametrize("cut", ["docs", "none"])
+def test_a_project_moved_over_to_ids_before_the_split_gets_an_index_in_each_repository(tmp_path, cut):
+    """The setup skill's offer, answered yes: doc-ids adopt and its commit before the script. The split moves the
+    owner's public documents, so each repository's index is drawn up again at the moved paths, and the link check
+    across both repositories, run before any commit, passes; with cut none too, where the public repository holds
+    only the project's own files."""
+    env = home_env(make_home(tmp_path))
+    root = history_project(tmp_path, env)
+    adopt = run(sys.executable, REPO / "tools" / "src" / "doc_ids.py", "--root", root, "adopt", "--apply", env=env)
+    assert adopt.returncode == 0, adopt.stdout + adopt.stderr
+    commit(root, "Move the documents over to IDs", env)
+    readme_id = re.search(r"^id: (ID-[0-9a-f]{10})$", (root / "README.md").read_text(), re.M).group(1)
+    notes_id = re.search(r"^id: (ID-[0-9a-f]{10})$", (root / "docs" / "notes.md").read_text(), re.M).group(1)
+    rc, out = scaffold(root, dict(ANSWERS, cut=cut), env=env)
+    assert rc == 0, out
+    public_index, private_index = (root / "public" / "ID.md").read_text(), (root / "ID.md").read_text()
+    assert f"`{readme_id}` | [README.md](README.md)" in public_index and notes_id not in public_index
+    assert f"`{readme_id}` | [public/README.md](public/README.md)" in private_index
+    assert f"`{notes_id}` | [docs/notes.md](docs/notes.md)" in private_index

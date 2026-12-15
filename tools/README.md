@@ -5,15 +5,17 @@ in a hook or in CI.
 
 A project's documents and tests rot in ways nobody sees at the moment of the edit. The work left to do is written
 into a design document, which says "not yet implemented" months after it was; a work item is cited by an ID that was
-renumbered; a file is moved and every link to it dies; a public document cites a private one and the cut between the
+renumbered; a file is moved and every link to it dies, the links of the frozen archive and of every other repository
+past repair; a public document cites a private one and the cut between the
 two sides leaks; a document is edited and its `updated:` stamp still names last month; an archived document is edited
 and nothing says it is no longer what it was; a term is renamed and a frozen file keeps the old word with no sign it
 now means something else; a test passes, and nobody has seen it fail when the thing it guards breaks; a commit
 message claims a hash, an identifier and "every case" that nobody resolved.
 
-This folder is Airone Giallo's commands, eight of them, each one file of standard-library Python beside the module
+This folder is Airone Giallo's commands, nine of them, each one file of standard-library Python beside the module
 they share (`airone_tree.py`): four checks that run in a hook and in CI (the status file, the archive, the links with
-the ladder, the frontmatter), a mover that keeps the references true, a mutation round, a lister of the claims a
+the ladder and the IDs, the frontmatter), the tool of the documents' IDs and their index, a mover that keeps the
+references true, a mutation round, a lister of the claims a
 change makes, and the gate a public repository's commits and pushes go through when the project's history stays
 private. They read a project's own values from its files or their arguments, never from constants: the ladder's
 cut, the graph file's `meta`, the status file's `status-meta` block, the archive's place.
@@ -57,6 +59,10 @@ change (§6 of the `session` skill itself, Two passes), which `claims` starts.
 - **The archive is frozen, and its rot is information.** A link inside it that a later move killed is counted and
   never repaired in passing; a change to an archived file goes with a row in its log, and the mover refuses one
   without it.
+- **A link names the document, not its folder.** A document carries a random ID from the day it is written and a
+  link cites the ID through a generated index; a move changes one row of the index and no link, so a link inside the
+  frozen archive or in another repository still lands. A random ID needs no allocator, and one misremembered exists
+  nowhere and is refused, where a counter's misremembered number names another document.
 - **A move re-points what it can prove and reports what it cannot.** A link and a path written from the top name
   their target; a bare file name in prose may name another file, and a script's relative path may be read from the
   folder it runs in, so those are listed for a reader, never rewritten.
@@ -68,7 +74,7 @@ change (§6 of the `session` skill itself, Two passes), which `claims` starts.
 ## Start
 
 Python 3.10 or newer, standard library only, and git; the package is `airone-tools`, MIT, with no dependencies.
-`check-public` also needs the `gitleaks` command, which it runs and never replaces. This gives the eight commands
+`check-public` also needs the `gitleaks` command, which it runs and never replaces. This gives the nine commands
 below:
 
 ```sh
@@ -89,6 +95,7 @@ last public rung its instruction file names, `all` or `none` in one repository:
 ```sh
 #!/bin/sh
 # The documents' checks, zero errors before every commit.
+doc-ids index --stage || exit 1         # the ID index written again and staged, before the checks read it
 check-status ai-docs/status.md ai-docs/closed.md || exit 1   # with the graph: --graph graph.yml
 check-archive || exit 1                 # this repository's archive and its log
 check-links --cut <cut> || exit 1       # the two-repository form: check-links --public <dir> --cut <cut>
@@ -97,9 +104,11 @@ check-frontmatter || exit 1             # the documents being committed, against
 
 In the two-repository form the workspace's hook runs `check-links --public <dir>` from the workspace root, which walks
 the public folder too, and `check-archive --archive <dir>/archive` for the public repository's own archive; each
-repository's hook runs `check-frontmatter` on its own staged documents, since a commit is made in one repository at a
-time. In CI, after `pip install <airone-giallo>/tools`, the same commands run on the whole tree and on the range the
-change brings:
+repository's hook runs `doc-ids index --stage` and `check-frontmatter` on its own, since a commit is made in one
+repository at a time. The index is read from the working tree, so a commit of part of a file's changes indexes the
+whole file as it stands. In CI, after `pip install <airone-giallo>/tools`, the same commands run on the whole tree and
+on the range the change brings; there the index is not written but checked, by `check-links`, which fails on one that
+no longer matches the documents:
 
 ```sh
 check-status ai-docs/status.md ai-docs/closed.md
@@ -216,6 +225,11 @@ ignored or untracked folder without looking inside it, so a repository inside su
   A citation from a rung to a higher one is a warning. `--rung NAME=PATH[,PATH]` places a rung elsewhere, from the
   workspace root (`--rung docs=documentation/`). A file outside every rung has no side in one repository and is not
   held to the cut.
+- **The IDs** (`doc-ids`, below), in a tree where a repository holds an `ID.md`: a link through an index
+  (`/ID.md#id-…`, `/ID.md#sec-…`) and a bare ID in prose resolve to the document or section that carries the ID, and
+  the ladder and the archive's rules hold the citation to that document as they hold a path's; every document of a
+  repository with an index has one ID of the right form, no ID is carried twice, and every index is what the
+  documents say now. A citation that resolves nowhere inside the archive is printed as `archived:`.
 - `--exempt PATH` (repeatable) keeps a folder or a glob out of the scan as a source: a template whose links resolve only
   once it is written into a project. Airone Giallo checks itself with `check-links --exempt skills/setup/templates/`.
 
@@ -234,16 +248,80 @@ check-links: 41 Markdown file(s), 230 relative link(s), 18 external skipped; the
 Holds every tracked Markdown document to the frontmatter of `markdown-docs` §1: a block opening the file with
 `title`, `description`, `type`, `created` (`YYYY-MM-DD`) and `updated` (`YYYY-MM-DDTHH:MM:SS+00:00`, not before
 `created`); `status`, when present, one of `active`, `closed`, `superseded` (`--statuses` for the project's own);
-`type` one of `--types` when given; `tags` a list without repeats; `archived:` only in the archive. In the body,
+`type` one of `--types` when given; `tags` a list without repeats; `id`, when present in a repository holding an
+`ID.md`, `ID-` and 10 lowercase hexadecimal digits (elsewhere the field may be another tool's); `archived:` only in
+the archive. In the body,
 outside code, the change-of-plan marker keeps its one meaning: it stands beside the words CHANGE OF PLAN, on the
 heading it marks or in a legend (`--no-markers` for a project with its own markers).
 
-By default it reads the staged documents against HEAD: `created` is the same, and `updated` is later whenever
-anything else in the file changed; a renamed document is compared with its old path. `--range A..B` does the same
+By default it reads the staged documents against HEAD: `created` is the same, an `id` of the kit's form once given is
+the same (another tool's value may be replaced or taken out), and
+`updated` is later whenever anything else in the file changed, giving the document an `id:` or a section anchor aside,
+since neither changes what it says; a renamed document is compared with its old path. `--range A..B` does the same
 between two revisions; `--all` reads every tracked document's block. Not checked: `AGENTS.md` and `CLAUDE.md`
 anywhere, and at a repository's top `RATIONALE.md`, `.claude/`, `human-docs/` (the owner's notes, never held to the
-rules), `sources/` and `.github/`; `--exempt PATH` adds a folder or a glob. In the archive a file carries its
+rules), `sources/`, `.github/` and `ID.md` (written by `doc-ids`, which checks it); `--exempt PATH` adds a folder or a
+glob. In the archive a file carries its
 `archived:` stamp in the time form and nothing else is checked; its README and log are documents like any other.
+
+### `doc-ids`
+
+Gives documents and sections an identity, and resolves and checks the links that cite it. A document's ID is `ID-` and
+10 random lowercase hexadecimal digits, drawn when it is written, in its frontmatter as `id:` and never changed; a
+folder's `README.md` stands for its folder. A section gets one only when it is first linked: `SEC-` and 10 random
+hexadecimal digits, unique across the project, written as an empty anchor before the heading's text, where it leaves
+the heading's own anchor as it was. A link cites the ID through the index, `ID.md` at the repository's top, which lists
+every ID with the path it names now, is committed, and is written again at every commit by the hook's first line:
+
+```markdown
+See [crash-safe saving](/ID.md#id-a91c04e7f2), and [retry on timeout](/ID.md#sec-3f9a1c04b2) for the one rule.
+## <a id="sec-3f9a1c04b2"></a>Retry on timeout
+```
+
+```sh
+doc-ids new                                # print a fresh ID; doc-ids new FILE... writes one into each file's block
+doc-ids section ID-a91c04e7f2 "Retry on timeout"   # anchor the heading; prints SEC-… and the link to paste
+doc-ids where ID-a91c04e7f2                # the path it names now; SEC-… prints the file, its anchor and heading
+doc-ids index --stage                      # every ID.md written again and staged; --create starts one
+doc-ids check                              # the IDs' rules alone; --cut or --public for the ladder
+doc-ids adopt                              # move a repository over: a dry run, then --apply
+```
+
+- **What is a document** is `check-frontmatter`'s reading: the agent layer, the owner's notes, the sources and the
+  forge's templates carry no ID; an archived file keeps the one it had, and needs none. Writing an ID or a section
+  anchor is not an edit of the document: `updated:` stays, and the anchor may go into a document the citing agent does
+  not own. A section ID once given is never removed, since an archived document may cite it; a section in a document
+  that cannot be edited (archived, the owner's notes, another repository) is cited by the document's ID and named in
+  prose, unchecked, and `section` refuses it.
+- **The index** lists, at the top of each repository holding one, that repository's documents and sections and those
+  of the repositories nested in it, by path, each section under its document; in the two-repository form the
+  workspace's index lists both sides and the public repository's only its own, so a public document never resolves
+  a private ID. It holds no date, so writing it again changes nothing unless an ID, a path or a title did.
+- **A bare ID in prose** (`ID-a91c04e7f2`, outside code blocks and comments, backticks included) is a citation, resolved
+  across the workspace's repositories. Another project's is `<project>:ID-…`, resolved through `id-projects.txt` at the
+  workspace's top, a line per project: its name, the folder of its checkout (absolute, or from the file's folder) and,
+  optionally, the URL of its `ID.md` on the forge, so a link to that URL is checked too. Paths that differ between
+  machines keep the file out of the commit. A project with no line, or whose checkout is not on this machine, is cited
+  unchecked, and counted.
+- **`adopt`** moves the repository at `--root` over: an ID for each of its documents, an index link for each link of
+  its documents and its agent layer that names a document (a link to a heading becomes the heading's section ID, the
+  section anchored), and its `ID.md`; a file whose links it rewrote gets its `updated:` stamped, since it now says
+  something else, while an ID or an anchor alone is no edit. It leaves, and lists, a link to an archived file with no
+  ID, to a document of a nested repository not yet moved over, and to an anchor that is no heading; it leaves, without
+  listing them, images, code blocks and links to a file that is not a document. The archive and the owner's notes are
+  never edited. An empty `id:` is filled where it stands, and a title that runs over several lines keeps them together.
+  In the two-repository form the public repository goes first (`--root <public folder>`), so its IDs exist when the
+  workspace's links are rewritten. A dry run by default; `--apply` refuses over changes not staged, so `git checkout`
+  undoes it, and draws the IDs again.
+- **An `id:` that is not an ID of the kit** (another tool's field, such as a site generator's `id: intro`) stops
+  `adopt`, dry run or not: it changes nothing and names each such file with its value. Ask the project's owner, before
+  anything else, to choose: they free the `id:` field themselves (moving that value to a field of its own, as that
+  tool allows) and run `adopt` again, or the project does not adopt IDs and keeps its links by path, with no `ID.md`.
+  *Overwriting the value breaks the tool that owns it and keeping it leaves a document without an ID; there is no
+  other key and no exception per file.* Where no `ID.md` exists, `check-frontmatter` leaves such a field alone, and
+  only an ID of the kit's form is held never to change.
+- **Checks**: those `check-links` runs (above); `doc-ids check` runs them alone. Exit 1 on a finding, a refusal, or an
+  ID `where` does not find.
 
 ### `move-paths`
 
@@ -266,6 +344,8 @@ move-paths --table moves.tsv --apply            # OLD<TAB>NEW a line; a third co
 - `--frozen-ok FILE` lets an archived file's link targets be re-pointed (its prose never), and only when the staged
   `archive/LOG.md` holds a new row in its Changes table naming that file; moving an archived file needs the same.
   The rows are read as `check-archive` reads them, by its own code.
+- A link by ID names no path, so a move changes none: the index (`ID.md`) is never edited as a file, and `--apply`
+  writes it again from the moved documents.
 - `--apply` refuses, before anything moves, a file not tracked, a target that exists, two files to one path, a move
   from one repository into another, an archived file without its row, and a file it would write that has changes not
   staged, since the undo is a checkout.

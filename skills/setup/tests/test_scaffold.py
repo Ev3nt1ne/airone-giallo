@@ -98,7 +98,14 @@ def tree(folder):
 
 
 def dead_links(folder):
-    """The dead-link check of markdown-docs §6: every relative link target outside a fenced block must exist."""
+    """The dead-link check of markdown-docs §6: every relative link target outside a fenced block must exist; one
+    starting with / is read from the top of the repository holding the file, the folder itself when none is nested."""
+    def top_of(md):
+        for parent in md.parents:
+            if parent == folder or (parent / ".git").exists():
+                return parent
+        return folder
+
     dead = []
     for md in folder.rglob("*.md"):
         fenced = False
@@ -112,7 +119,8 @@ def dead_links(folder):
                 target = re.split(r"[ #]", target)[0]
                 if not target or re.match(r"^[a-z]+:", target):
                     continue
-                if not (md.parent / target).exists():
+                base = top_of(md) if target.startswith("/") else md.parent
+                if not (base / target.lstrip("/")).exists():
                     dead.append(f"{md.relative_to(folder)} -> {target}")
     return dead
 
@@ -266,7 +274,7 @@ def test_minimal_install_writes_only_the_core(tmp_path, capsys):
     rc, out = install(folder, MINIMAL, capsys=capsys)
     assert rc == 0, out
     written = sorted(str(p) for p in tree(folder))
-    assert written == [".gitignore", ".ignore", "AGENTS.md", "CLAUDE.md", "RATIONALE.md", "ai-docs/README.md",
+    assert written == [".gitignore", ".ignore", "AGENTS.md", "CLAUDE.md", "ID.md", "RATIONALE.md", "ai-docs/README.md",
                        "ai-docs/design/README.md", "ai-docs/findings/README.md", "ai-docs/guides/README.md",
                        "archive/LOG.md", "archive/README.md", "docs/README.md", "docs/glossary.md",
                        "docs/invariants.md", "human-docs/README.md", "local-machine.md", "plan/README.md", "sources/README.md"]
@@ -433,7 +441,7 @@ def test_the_private_workspace_gitignore_is_an_allowlist(tmp_path, capsys):
     (folder / "stray.log").write_text("output")
     for path in ("local-machine.md", "sources/paper.pdf", "stray.log"):
         assert git("check-ignore", "-q", path, cwd=folder).returncode == 0, path
-    for path in ("AGENTS.md", "CLAUDE.md", "RATIONALE.md", ".ignore", ".gitignore", "ai-docs/status.md",
+    for path in ("AGENTS.md", "CLAUDE.md", "RATIONALE.md", "ID.md", ".ignore", ".gitignore", "ai-docs/status.md",
                  "ai-docs/handoff/current.md", "archive/README.md", "human-docs/README.md", "sources/README.md",
                  "inkwell"):
         assert git("check-ignore", "-q", path, cwd=folder).returncode == 1, path
@@ -463,9 +471,12 @@ def test_the_ai_docs_tree_has_its_five_places_and_their_readmes(tmp_path, capsys
     folder = project(tmp_path)
     assert install(folder, dict(MINIMAL, status=True, families=FAMILIES, handoff=True), capsys=capsys)[0] == 0
     index = flat((folder / "ai-docs" / "README.md").read_text())
-    for name in ("[status.md](status.md)", "[closed.md](closed.md)", "[handoff/](handoff/current.md)",
-                 "[design/]", "[findings/]", "[guides/]"):
-        assert name in index, name
+    ids = ids_of(folder)
+    # Each place linked through the ID index; a folder by its README's ID, the handoff by its state's.
+    for name, doc in (("status.md", "ai-docs/status.md"), ("closed.md", "ai-docs/closed.md"),
+                      ("handoff/", "ai-docs/handoff/current.md"), ("design/", "ai-docs/design/README.md"),
+                      ("findings/", "ai-docs/findings/README.md"), ("guides/", "ai-docs/guides/README.md")):
+        assert f"[{name}](/ID.md#{ids[doc].lower()})" in index, name
     for place, question in (("design", "what did we decide, and why?"), ("findings", "what did we observe?"),
                             ("guides", "how do we do x here?")):
         assert question in index.lower(), place
@@ -556,8 +567,8 @@ def test_the_workspace_agents_file_says_sessions_open_at_the_root_and_where_airo
     assert "Sessions open here" not in one_text
     # The opening paragraph names where the skills and the commands in use come from, and nothing else's.
     assert "https://github.com/Ev3nt1ne/airone-giallo" in two_text and "`/airone-giallo:<skill>`" in two_text
-    assert "(`check-status`, `check-archive`, `check-links` and `check-frontmatter`)" in two_text
-    assert "(`specgraph`, `check-archive`, `check-links` and `check-frontmatter`)" in one_text
+    assert "(`check-status`, `check-archive`, `check-links`, `check-frontmatter` and `doc-ids`)" in two_text
+    assert "(`specgraph`, `check-archive`, `check-links`, `check-frontmatter` and `doc-ids`)" in one_text
 
 
 def paragraphs_after_title(text):
@@ -576,7 +587,7 @@ def test_invariants_live_in_their_own_file_which_agents_md_imports(tmp_path, cap
     # The file is loaded, not merely linked: an `@` import outside a code span, the path ended by a space, which is
     # where Claude Code ends it. The link names it for a tool that does not follow imports, and check-links checks it.
     assert re.search(r"(?<!`)@docs/invariants\.md\s", text), text
-    assert "[`docs/invariants.md`](docs/invariants.md)" in text
+    assert f"[`docs/invariants.md`](/ID.md#{ids_of(folder)['docs/invariants.md'].lower()})" in text
     flat_text = flat(text)
     assert ("propose it to the owner in prose (the rule, why it holds, what breaks if a change violates it), and write "
             "it into that file only on their yes") in flat_text
@@ -736,7 +747,7 @@ def test_a_dry_run_writes_nothing(tmp_path, capsys):
     assert out.index("Your repository:") < out.index("The workspace:")
     assert re.search(r"^Your repository: .*/inkwell \(public\)$", out, re.M) and "The workspace: " in out
     first, folders = re.search(r"  New files\n    CREATE   (.*)\n    CREATE   (.*)\n", public).groups()
-    assert set(first.split(", ")) == {".ignore", "AGENTS.md", "CLAUDE.md", "graph.yml"}, first
+    assert set(first.split(", ")) == {".ignore", "AGENTS.md", "CLAUDE.md", "graph.yml", "ID.md"}, first
     assert "docs/ (README, glossary, invariants)" in folders and "archive/ (README, LOG)" in folders
     assert "AGENTS.md, CLAUDE.md, RATIONALE.md, local-machine.md" in workspace_part
     assert "ai-docs/ (README, status, closed, handoff/current, " in workspace_part
@@ -1325,8 +1336,9 @@ def test_an_existing_docs_or_plan_folder_gets_no_index_and_docs_gets_its_missing
 def test_every_written_document_carries_frontmatter_except_the_owners_notes_and_the_manifest(tmp_path, capsys):
     folder = project(tmp_path)
     assert install(folder, dict(MINIMAL, status=True, families=FAMILIES, handoff=True), capsys=capsys)[0] == 0
+    # ID.md is the index doc-ids writes, not a document.
     exempt = {"AGENTS.md", "CLAUDE.md", "RATIONALE.md", "local-machine.md", "human-docs/README.md",
-              "sources/README.md"}
+              "sources/README.md", "ID.md"}
     for md in folder.rglob("*.md"):
         rel = str(md.relative_to(folder))
         if rel in exempt:
@@ -1334,10 +1346,165 @@ def test_every_written_document_carries_frontmatter_except_the_owners_notes_and_
         head = md.read_text().split("\n---\n", 1)[0]
         assert head.startswith("---\n"), rel
         # The handoff's template, the skill's own, carries no tags; every index and the glossary do.
-        keys = ("title:", "description:", "type:", "created:", "updated:") + (() if "handoff/" in rel else ("tags:",))
+        keys = ("title:", "id:", "description:", "type:", "created:", "updated:") + (
+            () if "handoff/" in rel else ("tags:",))
         for key in keys:
             assert f"\n{key}" in head, (rel, key)
-        assert "<YYYY" not in head, rel
+        assert "<YYYY" not in head and "<ID" not in head and "to fill" not in head, rel
+
+
+def ids_of(folder):
+    """{path: its document ID} of every Markdown file under the folder whose frontmatter carries one."""
+    out = {}
+    for md in folder.rglob("*.md"):
+        m = re.search(r"\A---\n(?:.*\n)*?id: (\S+)\n", md.read_text())
+        if m:
+            out[str(md.relative_to(folder))] = m.group(1)
+    return out
+
+
+def test_every_document_is_born_with_its_own_id_and_linked_to_the_others_by_it(tmp_path, capsys):
+    folder = project(tmp_path)
+    assert install(folder, dict(MINIMAL, status=True, families=FAMILIES, handoff=True), capsys=capsys)[0] == 0
+    ids = ids_of(folder)
+    assert len(ids) >= 13 and all(re.fullmatch(r"ID-[0-9a-f]{10}", v) for v in ids.values()), ids
+    assert len(set(ids.values())) == len(ids), "two documents share an ID"
+    assert "archive/LOG.md" in ids and "ai-docs/handoff/log-stage-1.md" in ids
+    index = (folder / "ID.md").read_text()
+    for path, token in ids.items():
+        assert f"<a id=\"{token.lower()}\"></a>`{token}` | [{path}]({path})" in index, path
+    # The documents written link to each other through the index, never by path; a non-document stays a path.
+    assert f"[closed.md](/ID.md#{ids['ai-docs/closed.md'].lower()})" in (folder / "ai-docs/status.md").read_text()
+    log = (folder / "ai-docs/handoff/log-stage-1.md").read_text()
+    assert f"[current.md](/ID.md#{ids['ai-docs/handoff/current.md'].lower()})" in log
+    assert f"(/ID.md#{ids['ai-docs/handoff/log-stage-1.md'].lower()})" in (
+        folder / "ai-docs/handoff/current.md").read_text()
+    assert f"(/ID.md#{ids['docs/invariants.md'].lower()})" in agents(folder)
+    assert "[RATIONALE.md](RATIONALE.md)" in agents(folder)
+    # The hook's line comes first in the checks, so the index is written before the link check reads it.
+    assert re.search(r"open with [^;]*; `doc-ids index --stage`; ", flat(agents(folder))), flat(agents(folder))
+    for name, (code, output) in document_checks(folder, "none").items():
+        assert code == 0 and "0 error(s)" in output, (name, output)
+
+
+def test_an_instruction_file_is_filled_again_when_an_id_link_lengthens_a_line(tmp_path):
+    lay = sc.Layout("none", sc.form_of("none"), "", "private")
+    doc = "---\ntitle: D\nid: ID-a91c04e7f2\ndescription: d\n---\n\n# D\n"
+    line = "word " * 19 + "see [d](d.md) now.\n"   # 113 characters, and 129 once the link is by ID
+    steps = [sc.Step("AGENTS.md", "", (lambda: line)), sc.Step("d.md", "", (lambda: doc))]
+    assert len(line.rstrip()) <= sc.WIDTH
+    sc.born_linked(steps, lay, lambda rel: tmp_path / rel)
+    written = steps[0].make()
+    assert "[d](/ID.md#id-a91c04e7f2)" in written
+    assert all(len(ln) <= sc.WIDTH for ln in written.splitlines()), written
+    assert [s.path for s in steps] == ["AGENTS.md", "d.md", "ID.md"]
+
+
+@needs_git
+def test_a_project_with_documents_without_ids_links_by_path_until_adopt_moves_it_over(tmp_path, capsys):
+    folder = project(tmp_path)
+    git("init", "-q", cwd=folder)
+    (folder / "docs").mkdir()
+    (folder / "docs" / "notes.md").write_text("---\ntitle: Notes\ndescription: d\ntype: note\ncreated: 2026-03-01\n"
+                                              "updated: 2026-03-01T10:00:00+00:00\n---\n\n# Notes\n")
+    rc, out = install(folder, dict(MINIMAL, status=True, families=FAMILIES, handoff=True), capsys=capsys)
+    assert rc == 0, out
+    # The setup's documents are born with their IDs, but no index is written, so they link by path for now.
+    assert not (folder / "ID.md").exists()
+    assert re.search(r"KEPT +ID\.md +not written: 1 document of the project's own carry no ID", out), out
+    ids = ids_of(folder)
+    assert "ai-docs/status.md" in ids and "docs/notes.md" not in ids
+    assert "[closed.md](closed.md)" in (folder / "ai-docs/status.md").read_text()
+    # The handoff names the move as open for the owner; it is the first step once no slot is left to fill.
+    state = flat((folder / "ai-docs/handoff/current.md").read_text())
+    assert "moving the project's documents over to IDs, `doc-ids adopt` (a dry run, then `--apply`)" in state
+    for name, (code, output) in document_checks(folder, "none").items():
+        assert code == 0 and "0 error(s)" in output, (name, output)
+    # Adopting, the owner's yes given, moves the whole project over: their document and the setup's.
+    adopt = subprocess.run([sys.executable, str(sc.REPO / "tools" / "src" / "doc_ids.py"), "adopt", "--apply"],
+                           cwd=folder, capture_output=True, text=True)
+    assert adopt.returncode == 0, adopt.stdout + adopt.stderr
+    ids = ids_of(folder)
+    assert "docs/notes.md" in ids and (folder / "ID.md").is_file()
+    assert f"[closed.md](/ID.md#{ids['ai-docs/closed.md'].lower()})" in (folder / "ai-docs/status.md").read_text()
+    for name, (code, output) in document_checks(folder, "none").items():
+        assert code == 0 and "0 error(s)" in output, (name, output)
+
+
+@needs_git
+def test_a_document_whose_id_is_another_tools_counts_as_without_an_id(tmp_path, capsys):
+    # A site generator's `id: intro` is not an ID of the kit: an index beside it would fail the link check.
+    folder = project(tmp_path)
+    git("init", "-q", cwd=folder)
+    (folder / "docs").mkdir()
+    (folder / "docs" / "intro.md").write_text("---\ntitle: Intro\nid: intro\ndescription: d\ntype: note\n"
+                                              "created: 2026-03-01\nupdated: 2026-03-01T10:00:00+00:00\n---\n\n"
+                                              "# Intro\n")
+    rc, out = install(folder, dict(MINIMAL, status=True, families=FAMILIES), capsys=capsys)
+    assert rc == 0, out
+    assert not (folder / "ID.md").exists()
+    assert re.search(r"KEPT +ID\.md +not written: 1 document of the project's own carry no ID", out), out
+    for name, (code, output) in document_checks(folder, "none").items():
+        assert code == 0 and "0 error(s)" in output, (name, output)
+
+
+@needs_git
+def test_the_setups_index_lists_an_archived_documents_id_as_doc_ids_does(tmp_path, capsys):
+    folder = project(tmp_path)
+    git("init", "-q", cwd=folder)
+    (folder / "docs").mkdir()
+    (folder / "archive").mkdir()
+    (folder / "docs" / "a.md").write_text("---\ntitle: A\nid: ID-a91c04e7f2\ndescription: d\ntype: note\n"
+                                          "created: 2026-03-01\nupdated: 2026-03-01T10:00:00+00:00\n---\n\n# A\n")
+    (folder / "archive" / "old.md").write_text("---\narchived: 2026-03-01T10:00:00+00:00\nid: ID-0b1c2d3e4f\n---\n\n"
+                                               "# Old\n")
+    # An archived file needs no ID, so one without leaves the project in the full form.
+    (folder / "archive" / "older.md").write_text("---\narchived: 2026-03-01T10:00:00+00:00\n---\n\n# Older\n")
+    rc, out = install(folder, dict(MINIMAL, status=True, families=FAMILIES), capsys=capsys)
+    assert rc == 0, out
+    assert "ID-0b1c2d3e4f" in (folder / "ID.md").read_text()
+    for name, (code, output) in document_checks(folder, "none").items():
+        assert code == 0 and "0 error(s)" in output, (name, output)
+
+
+@needs_git
+def test_a_project_adopted_before_the_script_gets_the_full_form_with_its_own_documents_indexed(tmp_path, capsys):
+    """The setup skill's offer, answered yes: doc-ids adopt runs before the script, which then finds every document
+    with an ID, writes the index again over adopt's with the setup's documents added, and links them by ID."""
+    folder = workspace(tmp_path)
+    pub = folder / "inkwell"
+    (pub / "docs").mkdir()
+    (pub / "docs" / "design.md").write_text("---\ntitle: Design\ndescription: d\ntype: design\ncreated: 2026-03-01\n"
+                                            "updated: 2026-03-01T10:00:00+00:00\n---\n\n# Design\n")
+    git("add", "-A", cwd=pub)  # adopt reads the tracked tree, as every tool does
+    adopt = subprocess.run([sys.executable, str(sc.REPO / "tools" / "src" / "doc_ids.py"), "--root", str(pub),
+                            "adopt", "--apply"], capture_output=True, text=True)
+    assert adopt.returncode == 0 and (pub / "ID.md").is_file(), adopt.stdout + adopt.stderr
+    rc, out = install(folder, dict(MINIMAL, cut="plan", status=True, families=FAMILIES, handoff=True), capsys=capsys)
+    assert rc == 0, out
+    ids = ids_of(folder)
+    public_index, workspace_index = (pub / "ID.md").read_text(), (folder / "ID.md").read_text()
+    for index in (public_index, workspace_index):
+        assert ids["inkwell/docs/design.md"] in index and ids["inkwell/docs/glossary.md"] in index
+    assert ids["ai-docs/status.md"] in workspace_index and ids["ai-docs/status.md"] not in public_index
+    assert f"[closed.md](/ID.md#{ids['ai-docs/closed.md'].lower()})" in (folder / "ai-docs/status.md").read_text()
+    for name, (code, output) in document_checks(folder, "plan", "inkwell").items():
+        assert code == 0 and "0 error(s)" in output, (name, output)
+
+
+@needs_git
+def test_in_two_repositories_each_has_its_index_and_the_public_one_lists_only_its_own(tmp_path, capsys):
+    folder = workspace(tmp_path)
+    rc, out = install(folder, dict(MINIMAL, cut="plan", status=True, families=FAMILIES, handoff=True),
+                      capsys=capsys)
+    assert rc == 0, out
+    workspace_index, public_index = (folder / "ID.md").read_text(), (folder / "inkwell" / "ID.md").read_text()
+    assert "[ai-docs/status.md]" in workspace_index and "[inkwell/docs/glossary.md]" in workspace_index
+    assert "[docs/glossary.md](docs/glossary.md)" in public_index and "ai-docs" not in public_index
+    assert "`doc-ids index --stage`, in the repository being committed" in agents(folder)
+    assert dead_links(folder) == []
+    for name, (code, output) in document_checks(folder, "plan", "inkwell").items():
+        assert code == 0 and "0 error(s)" in output, (name, output)
 
 
 def test_the_handoffs_first_log_is_the_handoff_log_not_the_archives(tmp_path, capsys):
@@ -1366,9 +1533,10 @@ def test_the_handoffs_first_state_is_what_the_setup_knows_not_a_blank_form(tmp_p
     # The template keeps the shape: its sections, in its order.
     assert re.findall(r"^## (.+)$", state, re.M) == template_headings(0)
     text = flat(state)
-    assert "Written at the close of session setup, " in text and "The log: [log-set-up.md](log-set-up.md)" in text
+    log_link = f"[log-set-up.md](/ID.md#{ids_of(folder)['ai-docs/handoff/log-set-up.md'].lower()})"
+    assert "Written at the close of session setup, " in text and f"The log: {log_link}" in text
     # The log starts with no entry, so the banner points to none.
-    assert "newest entry" not in text and "[log-set-up.md](log-set-up.md), no entry yet" in text
+    assert "newest entry" not in text and f"{log_link}, no entry yet" in text
     # The checks run after the script: the state says so, and claims no result.
     assert "**Checks**: not run when the setup wrote this file" in text and "error" not in text
     assert "**The cut**: `none`, so one private repository" in text
@@ -1546,6 +1714,35 @@ def test_invalid_answers_exit_two_and_write_nothing(tmp_path, capsys, bad):
 
 
 # ---------------------------------------------------------------- the skill's own text
+
+@needs_git
+def test_the_offers_command_lists_each_document_without_an_id_and_stops_at_another_tools(tmp_path):
+    """The command the skill's offer runs, as written there, on an owner's repository not yet on IDs: it names each
+    document without an ID; at another tool's `id:` it stops, names it, and the skill asks the owner the two answers."""
+    text = flat((HERE.parent / "SKILL.md").read_text(encoding="utf-8"))
+    offer = text[text.index("**Before the script, offer to move the owner's documents over to IDs**"):]
+    command = re.search(r"Run `(doc-ids [^`]*)`", offer).group(1)
+    folder = project(tmp_path)
+    git("init", "-q", cwd=folder)
+    (folder / "docs").mkdir()
+    (folder / "docs" / "notes.md").write_text("---\ntitle: Notes\n---\n\n# Notes\n")
+    git("add", "-A", cwd=folder)
+
+    def run():
+        words = shlex.split(command.replace("<their repository>", str(folder)))[1:]
+        return subprocess.run([sys.executable, str(sc.REPO / "tools" / "src" / "doc_ids.py"), *words],
+                              capture_output=True, text=True)
+
+    p = run()
+    assert p.returncode == 0 and "docs/notes.md" in p.stdout and "IDs to draw: 1" in p.stdout, p.stdout + p.stderr
+    (folder / "docs" / "intro.md").write_text("---\ntitle: Intro\nid: intro\n---\n\n# Intro\n")
+    git("add", "-A", cwd=folder)
+    p = run()
+    assert p.returncode == 1 and "docs/intro.md:3: `id:` 'intro'" in p.stdout, p.stdout + p.stderr
+    stop = text[text.index("**When `adopt` stops at an `id:` that is not an ID of the kit**"):]
+    assert "ask the owner, first and before any offer, to choose one of two answers" in stop
+    assert "they free the `id:` field themselves" in stop and "`adopt` runs again" in stop
+    assert "the project does not adopt IDs, and the script keeps every link by path and writes no index" in stop
 
 def test_the_skills_questions_are_labelled_and_every_reference_names_a_question_that_exists():
     text = (HERE.parent / "SKILL.md").read_text(encoding="utf-8")

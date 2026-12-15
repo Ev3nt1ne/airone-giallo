@@ -253,8 +253,29 @@ Write the answers as one JSON object to a file in the session's scratch folder, 
  "machine": {"resources": "8 cores, 16 GB", "load": "nothing else", "limits": "one run at a time", "timings": "yes"}}
 ```
 
-In the two-repository form add `move_from`, the owner's folder. Then run the script, in four steps, with `--target` the
-workspace root: the project in the one-repository form; in the two-repository form `<folder>-nido`, beside the folder.
+In the two-repository form add `move_from`, the owner's folder.
+
+**Before the script, offer to move the owner's documents over to IDs** when their repository holds Markdown documents
+without an ID (`markdown-docs` §1). Their documents must be committed or staged first, since `adopt` reads the tracked
+tree. Run `doc-ids adopt --root <their repository>`, which writes nothing and lists each one: an ID for each document,
+each path link to a document made an index link, a link to a heading made the heading's section ID, what it leaves and
+why. Show its output whole, ask in one line, and end the turn there.
+With a yes, `doc-ids adopt --root <their repository> --apply`, then commit it by the project's own rules (the
+private-history direction refuses an unclean folder): the script then finds no document without an ID and writes the
+full form, the index listing the owner's documents and its own, and its documents linked by ID. With a no, the script
+still gives its own documents an ID but keeps every link by path and writes no index, and the handoff names `adopt`
+as open for the owner. *Adopting rewrites the owner's documents, which the script never does unasked; asked before
+the script, it lets the project start in one form instead of two.*
+
+**When `adopt` stops at an `id:` that is not an ID of the kit** (another tool's field, such as a site generator's
+`id: intro`), it has changed nothing and names each such file with its value; show that output whole, then ask the
+owner, first and before any offer, to choose one of two answers: they free the `id:` field themselves (moving that
+value to a field of its own, as that tool allows) and `adopt` runs again; or the project does not adopt IDs, and the
+script keeps every link by path and writes no index, as after a no. *Overwriting the value breaks the tool that owns
+it and keeping it leaves a document without an ID, so the choice is the owner's, and it holds for the whole project:
+there is no other key and no exception per file.*
+
+Then run the script, in four steps, with `--target` the workspace root: the project in the one-repository form; in the two-repository form `<folder>-nido`, beside the folder.
 Both runs find the folder where it is: the real run writes the public side into it there, and the workspace's files into
 `<folder>-nido`, as they must be once the folder has moved in:
 
@@ -340,8 +361,14 @@ the top of each repository `.ignore` with `archive/`, `archive/README.md` and th
 each rung's side `ai-docs/` with the status file, the handoff (a first state written from the answers, a first log
 with no entry yet) and a README for each of its places, a README in `docs/` and in `plan/` when the folder is new,
 `docs/glossary.md` when absent and no other glossary is answered, `docs/invariants.md` when absent, and `graph.yml`;
-`human-docs/README.md` and the `sources/README.md` manifest on their chosen sides; and for each old instruction file of
-the owner's repository its backup in the workspace's archive, then the file replaced by the setup's own or removed.
+`human-docs/README.md` and the `sources/README.md` manifest on their chosen sides; at the top of each repository
+`ID.md`, the index of the documents' IDs, the owner's listed with its own; and for each old instruction file of the
+owner's repository its backup in the workspace's archive, then the file replaced by the setup's own or removed. Every
+document it writes is born with its own `id:` (`markdown-docs` §1), and links to the others it writes, and the
+instruction file to them, through the index (§6). *A document linked by path from its first day is one more link to
+rewrite when the project moves over later.* When the owner's repository still holds a document without an ID (the
+move before the script declined), the index is not written (`KEPT`, with the reason) and every link stays a path. An
+existing `ID.md` is written again, never refused: it holds only what the documents say.
 
 `--help` lists every answer as a flag; a flag overrides the file.
 
@@ -398,7 +425,7 @@ that opens before the end what is left.*
 
 The checks are Airone Giallo's installed commands, never copies in the project: `uv tool install ./graph` and
 `uv tool install ./tools`, from the clone or from the plugin's copy of it, give `specgraph`, `check-status`,
-`check-archive`, `check-links` and `check-frontmatter`, with the tools' other commands; `pipx install` takes the same
+`check-archive`, `check-links`, `check-frontmatter` and `doc-ids`, with the tools' other commands; `pipx install` takes the same
 arguments, and `pip install` works inside a project's own venv. Ask the owner to install them. *A copied script
 is a second copy that the next version does not reach.* The two document checks read the tracked tree, so first
 stage what the script wrote, `git add` in each repository it wrote into; staging is undone by `git reset`. Run each
@@ -407,6 +434,12 @@ folder is still at its own path while they run: a public path written `<name>/�
 session's own, and a workspace command runs from `<folder>-nido` (`cd <folder>-nido && …`, or the check's `--root`). The
 one check that needs the folder inside the workspace, the links across both repositories, runs with the move (below).
 
+0. When the script reported `ID.md` as `KEPT`, not written (the owner declined the move before the script), the
+   documents link by path and the link check holds no ID; the move stays open for the owner, as the handoff says.
+   When they rule it later, it is the same `doc-ids adopt`, dry run first: the public repository first,
+   `--root <folder>`, then the workspace, so the public IDs exist when the workspace's links are rewritten; it gives
+   the setup's documents their index links too. *An index written beside documents without IDs would make the link
+   check refuse each of them, so the script leaves the whole move to one ruling.*
 1. With the graph: `specgraph lint` reports 0 errors; in the two-repository form, with the graph public, it runs in the
    folder, where `graph.yml` is.
 2. With the status file: `check-status ai-docs/status.md ai-docs/closed.md`, adding `--graph` and the graph's path

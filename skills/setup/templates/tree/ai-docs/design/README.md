@@ -1,5 +1,6 @@
 ---
 title: Design notes
+id: <ID-…>
 description: What was studied and decided along the way, and why, in its argued form.
 type: index
 created: <YYYY-MM-DD>

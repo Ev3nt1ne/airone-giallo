@@ -1,5 +1,6 @@
 ---
 title: The archive
+id: <ID-…>
 description: Documents that stopped being true or needed, kept readable, frozen and outside every search unless named.
 type: index
 created: <YYYY-MM-DD>

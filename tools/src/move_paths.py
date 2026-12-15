@@ -28,6 +28,9 @@ targets may be re-pointed (its prose never), and only when the staged archive lo
 naming that file, the row the archive's rule asks of every change to an archived file; moving an archived file is
 such a change too. A file moved into the archive is not edited: archiving changes nothing in it but its stamp.
 
+A link by ID (`/ID.md#id-…`, the `doc-ids` command) names no path, so a move changes none: where a repository holds
+an ID.md, the index is never edited as a file and --apply writes it again from the moved documents.
+
 --apply refuses, before anything moves, when a file it would write has changes not staged (the undo is a checkout,
 which would take them too), when a move crosses from one repository into another, or when an archived file would
 change without its row. Exit 0 on a dry run or an applied plan, 1 on a refusal, 2 on a bad argument or table.
@@ -42,6 +45,7 @@ from dataclasses import dataclass, field
 
 import airone_tree as at
 import check_archive
+import doc_ids
 
 TEXT_SUFFIXES = (".md", ".markdown", ".py", ".sh", ".bash", ".zsh", ".fish", ".ps1", ".bat", ".cmd", ".yml",
                  ".yaml", ".toml", ".html", ".htm", ".cfg", ".ini", ".mk", ".rs", ".go", ".js", ".mjs", ".cjs",
@@ -123,6 +127,10 @@ class Plan:
                 return new + path[len(old):]
         return None
 
+    def is_index(self, path):
+        """Whether the file is a repository's ID index, which doc-ids writes and nothing edits."""
+        return path == at.join(at.repo_of(path, self.subs), doc_ids.INDEX)
+
     def is_text(self, path):
         name = posixpath.basename(path)
         if name.lower().endswith(TEXT_SUFFIXES + tuple(self.also)) or name in TEXT_NAMES:
@@ -167,6 +175,8 @@ class Plan:
         for f in self.files:
             if f in self.moves and f in self.keep_content:
                 continue
+            if self.is_index(f):
+                continue  # written again from the documents once they have moved
             if not self.is_text(f):
                 continue
             arriving = f in self.moves and self.archive_of(self.moves[f]) is not None and self.archive_of(f) is None
@@ -421,6 +431,10 @@ class Plan:
         for old, text in self.texts.items():
             # written in place, so a script keeps its mode
             (self.root / (self.moves.get(old) or old)).write_text(text, encoding="utf-8")
+        # A link by ID names no path, so the move changed none; the index's rows follow the files.
+        if any(self.is_index(f) for f in self.files):
+            return doc_ids.refresh(self.root, archives=self.archives)
+        return []
 
 
 def show(cwd, spec):
@@ -534,13 +548,16 @@ def main(argv=None):
         print("dry run: nothing changed" + ("; --apply would refuse" if plan.refusals else "; --apply to do it"))
         return 1 if plan.refusals else 0
     try:
-        plan.apply()
+        indexes = plan.apply()
     except Refusal as e:
         print(f"refused: {e}")
         return 1
     except at.Usage as e:
         print(e, file=sys.stderr)
         return 2
+    for path, changed in indexes:
+        print(f"{path}: {'written again, its rows following the moved files' if changed else 'already current'}; "
+              f"stage it with the move")
     print("applied: review with git status and git diff; git checkout and git reset undo it")
     return 0
 

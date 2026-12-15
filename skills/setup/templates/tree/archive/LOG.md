@@ -1,5 +1,6 @@
 ---
 title: The archive's log
+id: <ID-…>
 description: Every change made to a file after it was archived, and every change of a word's meaning left uncorrected in the archive, each dated.
 type: log
 created: <YYYY-MM-DD>

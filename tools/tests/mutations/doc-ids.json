@@ -1,0 +1,167 @@
+[
+  {
+    "file": "tools/src/doc_ids.py",
+    "mutations": [
+      [
+        "D1 a draw may repeat an ID it can see",
+        "        if token not in taken:\n            return token",
+        "        if True:\n            return token"
+      ],
+      [
+        "D2 a duplicate ID is not recorded",
+        "            self.dupes.setdefault(entry.token, [self.entries[entry.token]]).append(entry)",
+        "            pass"
+      ],
+      [
+        "D3 a document without an ID passes",
+        "            self.missing.append(path)",
+        "            pass"
+      ],
+      [
+        "D4 a malformed ID is read as an ID",
+        "            if at.DOC_ID_RE.match(value):",
+        "            if True:"
+      ],
+      [
+        "D5 a stale index passes",
+        "            if self.read(path) != self.render(top):",
+        "            if False:"
+      ],
+      [
+        "D6 an index may list what lies outside its repository",
+        "            if not at.under(entry.path, top):",
+        "            if False:"
+      ],
+      [
+        "D7 an ID inside code is a citation",
+        "        for n, line in at.prose_lines(text):\n            for m in TOKEN_RE.finditer(line):",
+        "        for n, line in enumerate(text.splitlines(), 1):\n            for m in TOKEN_RE.finditer(line):"
+      ],
+      [
+        "D8 another project's citation is never checked",
+        "        if project not in self.projects:\n            return None, False",
+        "        if True:\n            return None, False"
+      ],
+      [
+        "D9 the unchecked citations are not counted",
+        "            self.unchecked += 1",
+        "            pass"
+      ],
+      [
+        "D10 the section anchor goes after the heading's text, where it changes the heading's own anchor",
+        "        return re.sub(r\"^( {0,3}#{1,6}[ \\t]+)\", lambda m: m.group(1) + tag, line, count=1)",
+        "        return line.rstrip(\"\\n\") + f\" {tag}\\n\""
+      ],
+      [
+        "D11 a second call anchors the section again",
+        "    if have:\n        sec = token_of(have[0])",
+        "    if False:\n        sec = token_of(have[0])"
+      ],
+      [
+        "D12 an archived document's section is anchored",
+        "    if index.scope.kind(entry.path) != \"document\":",
+        "    if False:"
+      ],
+      [
+        "D13 the index's sections are left out",
+        "            for s in self.secs.get(path, []):",
+        "            for s in []:"
+      ],
+      [
+        "D14 adopt rewrites an image",
+        "            if m.group(1).startswith(\"!\"):",
+        "            if False:"
+      ],
+      [
+        "D15 adopt writes over changes not staged",
+        "    if dirty:",
+        "    if False:"
+      ],
+      [
+        "D16 adopt's dry run writes",
+        "    if not apply:\n        print(",
+        "    if False:\n        print("
+      ],
+      [
+        "D17 adopt links a section by its document",
+        "                new = f\"/{INDEX}#{anchor_of(sec)}\"",
+        "                new = f\"/{INDEX}#{anchor_of(token)}\""
+      ],
+      [
+        "D18 adopt edits the owner's notes",
+        "        if kind != \"document\" and src not in AGENT_FILES:",
+        "        if False:"
+      ],
+      [
+        "D20 adopt leaves `updated:` as it was in a file whose links it rewrote",
+        "            text = stamp_updated(text, now)",
+        "            text = text"
+      ],
+      [
+        "D21 twin headings cannot be told apart by their anchor",
+        "        found = [(n, label) for n, name, _, label in headings if name == anchor.lower()]",
+        "        found = [(n, label) for n, name, _, label in headings if label == anchor]"
+      ],
+      [
+        "D19 a written ID goes first in the block, not after the title",
+        "            at_line = i + 1\n            while",
+        "            at_line = 1\n            while"
+      ],
+      [
+        "D22 a link through an ID.md the tree does not hold is read as an index link",
+        "        if resolved not in self.index_files():",
+        "        if resolved is None or posixpath.basename(resolved) != INDEX:"
+      ],
+      [
+        "D23 the ID goes inside a title that spans lines",
+        "            while at_line < end and not TOP_KEY_RE.match",
+        "            while False and at_line < end and not TOP_KEY_RE.match"
+      ],
+      [
+        "D24 an empty `id:` gets a second `id:` line",
+        "        if EMPTY_ID_RE.match(lines[i].rstrip(\"\\r\\n\")):",
+        "        if False:"
+      ],
+      [
+        "D25 a byte-order mark ends up after the block written into a file without one",
+        "    bom = \"\\ufeff\" if text.startswith(\"\\ufeff\") else \"\"",
+        "    bom = \"\""
+      ],
+      [
+        "D26 a setext heading's anchor is not written",
+        "    return re.sub(r\"^( {0,3})\", lambda m: m.group(1) + tag, line, count=1)",
+        "    return line"
+      ],
+      [
+        "D27 a section anchored on a setext heading is listed by its line, not its heading",
+        "                label = labels.get(n) or f\"line {n}\"",
+        "                label = f\"line {n}\""
+      ],
+      [
+        "D28 adopt goes on past a document whose `id:` is another tool's",
+        "    if plan.foreign:",
+        "    if False:"
+      ],
+      [
+        "D29 doc-ids new writes an ID into an archived file",
+        "        if not (fm and fm.fields.get(\"id\")) and index.scope.kind(rel) == \"archived\":",
+        "        if False:"
+      ],
+      [
+        "D31 the shared options are refused after the verb",
+        "    common(shared, lambda value: argparse.SUPPRESS)",
+        "    pass"
+      ]
+    ]
+  },
+  {
+    "file": "tools/src/airone_tree.py",
+    "mutations": [
+      [
+        "D30 a byte-order mark hides the frontmatter",
+        "    if not lines or lines[0].removeprefix(\"\\ufeff\").rstrip() != \"---\":",
+        "    if not lines or lines[0].rstrip() != \"---\":"
+      ]
+    ]
+  }
+]

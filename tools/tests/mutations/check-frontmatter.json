@@ -9,8 +9,43 @@
       ],
       [
         "F2 the owner's notes are checked",
-        "EXEMPT_TOP = (\"RATIONALE.md\", \".claude/\", \"human-docs/\", \"sources/\", \".github/\")",
-        "EXEMPT_TOP = (\"RATIONALE.md\", \".claude/\", \"sources/\", \".github/\")"
+        "EXEMPT_TOP = (\"RATIONALE.md\", \".claude/\", \"human-docs/\", \"sources/\", \".github/\", \"ID.md\")",
+        "EXEMPT_TOP = (\"RATIONALE.md\", \".claude/\", \"sources/\", \".github/\", \"ID.md\")"
+      ],
+      [
+        "F24 the ID index is checked as a document",
+        "EXEMPT_TOP = (\"RATIONALE.md\", \".claude/\", \"human-docs/\", \"sources/\", \".github/\", \"ID.md\")",
+        "EXEMPT_TOP = (\"RATIONALE.md\", \".claude/\", \"human-docs/\", \"sources/\", \".github/\")"
+      ],
+      [
+        "F25 any id passes",
+        "        if ids and \"id\" in f and not at.DOC_ID_RE.match(f[\"id\"]):",
+        "        if False:"
+      ],
+      [
+        "F26 a changed or removed id passes",
+        "        if oi and at.DOC_ID_RE.match(oi) and ni != oi:",
+        "        if False:"
+      ],
+      [
+        "F28 another tool's `id:` is held to the kit's form where no ID.md is",
+        "        if ids and \"id\" in f and not at.DOC_ID_RE.match(f[\"id\"]):",
+        "        if \"id\" in f and not at.DOC_ID_RE.match(f[\"id\"]):"
+      ],
+      [
+        "F29 another tool's `id:` may never be replaced",
+        "        if oi and at.DOC_ID_RE.match(oi) and ni != oi:",
+        "        if oi and ni != oi:"
+      ],
+      [
+        "F30 every repository counts as adopted",
+        "    return lambda path: at.repo_of(path, subs) in tops",
+        "    return lambda path: True"
+      ],
+      [
+        "F27 giving an id or a section anchor is an edit",
+        "    text = at.without_ids(text)\n",
+        "    text = text\n"
       ],
       [
         "F3 a nested repository's top is not a top",

@@ -1,5 +1,6 @@
 ---
 title: The AI documents
+id: <ID-…>
 description: What the agent writes about the work, in five places, each answering one question.
 type: index
 created: <YYYY-MM-DD>

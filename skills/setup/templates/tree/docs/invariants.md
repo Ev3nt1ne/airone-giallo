@@ -1,5 +1,6 @@
 ---
 title: Invariants
+id: <ID-…>
 description: The rules the code depends on that a change could break, each with why it holds and what breaks without it.
 type: invariants
 created: <YYYY-MM-DD>

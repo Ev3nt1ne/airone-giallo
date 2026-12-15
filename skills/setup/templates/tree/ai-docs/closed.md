@@ -1,5 +1,6 @@
 ---
 title: Closed items
+id: <ID-…>
 description: Every item that left the status file, each with the choice made, what would reopen it, and where the reasoning is.
 type: status
 created: <YYYY-MM-DD>

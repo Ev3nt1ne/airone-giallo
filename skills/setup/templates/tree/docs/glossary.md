@@ -1,5 +1,6 @@
 ---
 title: Glossary
+id: <ID-…>
 description: The system's terms, one line each, pointing at where the specification defines them.
 type: glossary
 created: <YYYY-MM-DD>

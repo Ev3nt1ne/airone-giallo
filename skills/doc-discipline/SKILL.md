@@ -38,7 +38,9 @@ guides); 5 the agent layer (`AGENTS.md`, `CLAUDE.md`, `RATIONALE.md`, the skills
 below its own. The project's instruction file names **the cut**: every rung at or below it is public, every rung
 above it private, so a public text never points into a private one; in a one-repository project the cut sits at the
 top or the bottom and the rule still orders the citations. *A public text that cites a private one is a dead link to
-its readers or a leak, and a rung that cited upward could never be made public on its own.* Outside the ladder, each
+its readers or a leak, and a rung that cited upward could never be made public on its own.* A citation by ID is held
+to the ladder like one by path, by the rung of the document the ID names. *An ID hides the path, not the side it
+leads to.* Outside the ladder, each
 on the side the owner gives it: the owner's notes (`human-docs/`), downloaded sources (`sources/`, cited by URL
 through their manifest, never by path), and the code.
 
@@ -48,7 +50,9 @@ never moves it across the cut. Nothing live is on a rung with it, so it has no r
 link check, out of every search unless named, and cited by nothing live beyond a category. Its log (`archive/LOG.md`)
 records every change made to an archived file and every change of a word's meaning left uncorrected there;
 `check-archive read <file>` says which apply to a file. *A frozen folder on a rung would be the one rung whose rule
-is an exception, and one archive for two sides would have to choose one of them.*
+is an exception, and one archive for two sides would have to choose one of them.* An archived document keeps its ID,
+and its links by ID keep landing as their targets move. *A path frozen inside it would rot with every later move,
+and the archive's links are the ones nobody may repair.*
 
 ## 2. Editing the specification
 
@@ -91,6 +95,11 @@ with the specification graph (`graph/` in Airone Giallo) it is
 append-only: never renumber, never reuse. *Two allocators for one type eventually give one number to two things, and
 every citation of it becomes ambiguous.* An item may cite a node; a node never cites an item. *A node states what holds
 and outlives the work; a citation of work inside it goes stale when the work closes.*
+
+A document's ID and a section's (`ID-…`, `SEC-…`, `markdown-docs` §1 and §6) have no allocator: each is random,
+drawn by `doc-ids`, and the link check refuses one carried twice. *A random ID needs nobody to hand it out, two
+branches cannot draw the same one unseen, and one misremembered exists nowhere and is refused, where a counter's
+misremembered number names another document.*
 
 The steps below mint a statement; a work item takes the next free ID the status file's checker prints.
 

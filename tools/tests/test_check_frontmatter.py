@@ -70,6 +70,12 @@ def test_status_type_and_tags():
     only(RULES.document("d.md", doc(tags="[a, b, a]")), "repeats a")
 
 
+def test_a_document_id_has_its_form():
+    assert RULES.document("d.md", doc(id="ID-a91c04e7f2")) == []
+    for bad in ("ID-A91C04E7F2", "ID-a91c04e7", "DOC-a91c04e7f2", "a91c04e7f2"):
+        only(RULES.document("d.md", doc(id=bad)), "`id:`", "10 lowercase hexadecimal")
+
+
 def test_an_archived_stamp_outside_the_archive():
     only(RULES.document("d.md", doc(archived="2026-03-01T10:00:00+00:00")), "`archived:` outside the archive")
 
@@ -88,7 +94,8 @@ def test_the_change_of_plan_marker_keeps_its_one_meaning():
 
 def test_what_is_not_checked(repo):
     bare = "# no block\n"
-    repo.write({"AGENTS.md": bare, "CLAUDE.md": bare, "RATIONALE.md": bare, ".claude/skills/x/SKILL.md": bare,
+    repo.write({"AGENTS.md": bare, "CLAUDE.md": bare, "RATIONALE.md": bare, "ID.md": bare,
+                ".claude/skills/x/SKILL.md": bare,
                 "human-docs/n.md": bare, "sources/README.md": bare, ".github/ISSUE_TEMPLATE/bug.md": bare,
                 "runs/out.md": bare, "notes.txt": bare, "docs/ok.md": doc()}).commit()
     assert check(repo, "--all", "--exempt", "runs/") == (0, [])
@@ -146,6 +153,38 @@ def test_the_stamp_never_moves_backwards_and_created_never_moves(repo):
     only(check(repo)[1], "moved backwards")
     repo.write({"docs/a.md": doc(created="2026-02-01", updated="2026-03-03T09:00:00+00:00")}).stage()
     only(check(repo)[1], "`created:` moved from 2026-03-01 to 2026-02-01")
+
+
+def test_an_id_never_changes_once_given(repo):
+    repo.write({"docs/a.md": doc(id="ID-a91c04e7f2")}).commit()
+    repo.write({"docs/a.md": doc(id="ID-0b1c2d3e4f", updated="2026-03-03T09:00:00+00:00")}).stage()
+    only(check(repo)[1], "`id:` moved from ID-a91c04e7f2 to ID-0b1c2d3e4f")
+    repo.write({"docs/a.md": doc(updated="2026-03-03T09:00:00+00:00")}).stage()
+    only(check(repo)[1], "`id:` ID-a91c04e7f2 was taken out")
+
+
+def test_a_foreign_id_is_not_checked_where_ids_are_not_adopted(repo):
+    # Another tool's `id:` (a static-site generator's `id: intro`) in a repository with no ID.md: not the kit's field.
+    repo.write({"docs/a.md": doc(id="intro")}).commit()
+    assert check(repo, "--all") == (0, [])
+    repo.write({"ID.md": "the index\n"}).commit()
+    only(check(repo, "--all")[1], "docs/a.md", "`id:` 'intro'")
+
+
+def test_a_foreign_id_may_be_replaced_or_taken_out(repo):
+    repo.write({"docs/a.md": doc(id="intro")}).commit()
+    repo.write({"docs/a.md": doc(id="ID-a91c04e7f2")}).stage()
+    assert check(repo) == (0, [])
+    repo.write({"docs/a.md": doc()}).stage()
+    assert check(repo) == (0, [])
+
+
+def test_giving_an_id_or_a_section_anchor_is_not_an_edit(repo):
+    repo.write({"docs/a.md": doc(body="## Retry\n")}).commit()
+    repo.write({"docs/a.md": doc(id="ID-a91c04e7f2", body="## <a id=\"sec-3f9a1c04b2\"></a>Retry\n")}).stage()
+    assert check(repo) == (0, [])
+    repo.write({"docs/a.md": doc(id="ID-a91c04e7f2", body="## <a id=\"sec-3f9a1c04b2\"></a>Retry, edited\n")}).stage()
+    only(check(repo)[1], "still reads")
 
 
 def test_a_renamed_document_is_compared_with_its_old_path(repo):

@@ -141,6 +141,16 @@
         "P29 a row naming where an archived file goes does not count",
         "            for p in {f, self.moves.get(f, f)}:",
         "            for p in {f}:"
+      ],
+      [
+        "P30 the ID index is edited as a file",
+        "            if self.is_index(f):\n                continue  # written again",
+        "            if False:\n                continue  # written again"
+      ],
+      [
+        "P31 the ID index is not written again after the move",
+        "            return doc_ids.refresh(self.root, archives=self.archives)",
+        "            return []"
       ]
     ]
   }

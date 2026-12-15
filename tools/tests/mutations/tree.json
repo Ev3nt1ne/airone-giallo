@@ -39,8 +39,8 @@
       ],
       [
         "T8 a setext heading has no anchor",
-        "        elif prev is not None and SETEXT_RE.match(line) and prev.strip() and not ATX_RE.match(prev) \\",
-        "        elif False and SETEXT_RE.match(line) and prev.strip() and not ATX_RE.match(prev) \\"
+        "        elif prev is not None and SETEXT_RE.match(line) and prev[1].strip() and not ATX_RE.match(prev[1]) \\",
+        "        elif False and SETEXT_RE.match(line) and prev[1].strip() and not ATX_RE.match(prev[1]) \\"
       ],
       [
         "T9 an HTML id is no anchor",
@@ -59,8 +59,8 @@
       ],
       [
         "T12 an unclosed frontmatter counts",
-        "    if not lines or lines[0].rstrip() != \"---\":\n        return None\n    for i in range(1, len(lines)):\n        if lines[i].rstrip() in (\"---\", \"...\"):\n            return i\n    return None",
-        "    if not lines or lines[0].rstrip() != \"---\":\n        return None\n    for i in range(1, len(lines)):\n        if lines[i].rstrip() in (\"---\", \"...\"):\n            return i\n    return len(lines) - 1"
+        "        return None\n    for i in range(1, len(lines)):\n        if lines[i].rstrip() in (\"---\", \"...\"):\n            return i\n    return None",
+        "        return None\n    for i in range(1, len(lines)):\n        if lines[i].rstrip() in (\"---\", \"...\"):\n            return i\n    return len(lines) - 1"
       ]
     ]
   }

@@ -35,7 +35,7 @@ bounces your ideas back; the heron does more with them.
 | What | Where |
 |---|---|
 | The skills: open and close a session, verify a claim, keep documents true together, and the setup | [skills/](skills/) |
-| The commands: four checks for a hook and CI, a mover, a mutation round, a claim lister, a public gate | [tools/](tools/) |
+| The commands: four checks for a hook and CI, the documents' IDs and their index, a mover, a mutation round, a claim lister, a public gate | [tools/](tools/) |
 | SpecGraph, the specification graph, whose truth is computed; a package of its own, usable alone | [graph/](graph/) |
 | The plugin, which carries the skills into Claude Code | [.claude-plugin/](.claude-plugin/) |
 | The brand: the mark, its lockups and the rules for using them | [brand/](brand/) |
@@ -64,7 +64,7 @@ environment apart from the project's.
 
 The skills are then `/airone-giallo:session`, `/airone-giallo:handoff`, `/airone-giallo:markdown-docs`,
 `/airone-giallo:doc-discipline`, `/airone-giallo:setup` and `/airone-giallo:graph`. The commands are `specgraph`,
-`check-status`, `check-archive`, `check-links`, `check-frontmatter`, `move-paths`, `mutate`, `claims` and
+`check-status`, `check-archive`, `check-links`, `check-frontmatter`, `doc-ids`, `move-paths`, `mutate`, `claims` and
 `check-public`. Each folder's README says what it holds, why, and how it is used, in that order.
 
 To lay Airone Giallo out in a project, open a session at the project's root, on a clean git tree, and run

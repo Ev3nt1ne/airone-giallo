@@ -54,23 +54,18 @@
       ],
       [
         "L11 the archive named by --archive is ignored",
-        "        report, tree = check(root, ladder, args.archive, args.exempt)",
-        "        report, tree = check(root, ladder, None, args.exempt)"
+        "        report, tree = check(root, ladder, args.archive, args.exempt, args.ids_only)",
+        "        report, tree = check(root, ladder, None, args.exempt, args.ids_only)"
       ],
       [
         "L12 written paths are not read",
-        "    if not frozen:\n        for n, line in at.prose_lines(text):",
+        "    if not frozen and not tree.ids_only:\n        for n, line in at.prose_lines(text):",
         "    if False:\n        for n, line in at.prose_lines(text):"
       ],
       [
         "L13 a written path is read from the workspace root only",
         "            candidates += [at.join(tree.base(src), span), at.normal(span)]",
         "            candidates += [at.normal(span), at.join(tree.base(src), span)]"
-      ],
-      [
-        "L14 a link from / is read from the workspace root",
-        "        return at.join(tree.base(src), path.lstrip(\"/\"))",
-        "        return at.join(\"\", path.lstrip(\"/\"))"
       ],
       [
         "L15 external links are resolved as paths",
@@ -91,6 +86,36 @@
         "L18 a bad cut is accepted",
         "    if cut not in CUTS:",
         "    if False:"
+      ],
+      [
+        "L19 a link by ID is checked as a path, its anchor among the index's headings",
+        "        if ids.handles(src, target):\n            continue",
+        "        if False:\n            continue"
+      ],
+      [
+        "L20 an ID that resolves nowhere passes",
+        "        if c.problem:\n            (report.frozen if frozen else report.errors).append(f\"{src}:{c.line}: {c.problem}\")",
+        "        if c.problem:\n            pass"
+      ],
+      [
+        "L21 the ladder does not hold an ID's citation",
+        "            judge(tree, report, src, c.line, c.shown, c.target, \"cites\")",
+        "            pass"
+      ],
+      [
+        "L22 the rules on the IDs themselves are not run",
+        "    report.errors += tree.ids.findings()",
+        "    report.errors += []"
+      ]
+    ]
+  },
+  {
+    "file": "tools/src/airone_tree.py",
+    "mutations": [
+      [
+        "L14 a link from / is read from the workspace root",
+        "        return join(repo_of(src, subs), path.lstrip(\"/\"))",
+        "        return join(\"\", path.lstrip(\"/\"))"
       ]
     ]
   }

@@ -448,10 +448,11 @@ class Logic:
         """What changing `starts` does, per place. An assertion is made to fail; a threat's defence is set aside;
         evidence is made not to stand and stops counting (what it contradicts is freed of it, what it alone reaches
         falls to not argued yet, what else rests on it is flagged); for an open, what awaits it is flagged. Returns
-        {section: {node: {reason: places}}} with the sections fails (stop holding), warned (still hold on fewer legs),
+        {section: {node: {reason: places}}} with the sections fails (stop holding, and fail), unargued (stop holding,
+        and are not argued yet: a hole, never a failure), warned (still hold on fewer legs),
         flagged, lifted (come to hold, or to be not argued yet, where they did not), before (reached, but not holding
         there before the change) and start (where a start node itself did not hold, or a threat was undefended)."""
-        found = {k: {} for k in ("fails", "warned", "flagged", "lifted", "before", "start")}
+        found = {k: {} for k in ("fails", "unargued", "warned", "flagged", "lifted", "before", "start")}
 
         def put(section, nid, reason, e):
             found[section].setdefault(nid, {}).setdefault(reason, set()).add(e)
@@ -505,29 +506,30 @@ class Logic:
                         todo.append(d)
 
             for n in sorted((h0 - h1) - forced):
+                sec = "unargued" if n in u1 else "fails"
                 gone = [r for r in req.get(n, []) if r in lost]
                 bared = [x for x in obs.get(n, []) if defended_before(x) and not defended_in(x, h1)]
                 if gone:
                     r = gone[0]
-                    put("fails", n, f"requires {r}" + ("" if r in s else " (now not argued yet)" if r in u1
+                    put(sec, n, f"requires {r}" + ("" if r in s else " (now not argued yet)" if r in u1
                                                          else " (failed)"), e)
                 elif bared:
                     x = bared[0]
                     why = "its defence set aside" if x in forced else \
                         f"defender {', '.join(sorted(d for d in dfd.get(x, []) if d in lost))} lost"
-                    put("fails", n, f"obstructed by {x}: {why}"
+                    put(sec, n, f"obstructed by {x}: {why}"
                                     + ("; left, not argued yet" if any(d in u1 for d in dfd.get(x, [])) else ""), e)
                 elif set(maybe1.get(n, [])) - set(maybe0.get(n, [])):
                     xs = sorted(set(maybe1[n]) - set(maybe0.get(n, [])))
-                    put("fails", n, f"contradicted by {', '.join(xs)}, which "
+                    put(sec, n, f"contradicted by {', '.join(xs)}, which "
                                     + ("stands now" if set(xs) & set(sure1.get(n, [])) else "may stand now"), e)
                 elif n in bounded1 and n not in bounded0:
-                    put("fails", n, f"its evidence {', '.join(sorted(set(bounded1[n]) & forced))} changed: beyond "
-                                    f"what its other evidence reaches (now not argued yet)", e)
+                    put(sec, n, f"its evidence {', '.join(sorted(set(bounded1[n]) & forced))} changed: beyond "
+                                    f"what its other evidence reaches", e)
                 elif n in u1:
-                    put("fails", n, "no satisfier holds; what is left is not argued yet", e)
+                    put(sec, n, "no satisfier holds; what is left is not argued yet", e)
                 else:
-                    put("fails", n, "UNSATISFIED — every satisfier lost ("
+                    put(sec, n, "UNSATISFIED — every satisfier lost ("
                                     + ", ".join(sorted(x for x in sat.get(n, []) if x in lost)) + ")", e)
             for n in sorted(reached - s - (h0 - h1)):
                 if self.is_assertion(n) and n not in h0:

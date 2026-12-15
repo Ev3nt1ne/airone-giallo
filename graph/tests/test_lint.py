@@ -417,7 +417,7 @@ class TestOpens:
         edges = [edge("REQ-01", "awaits", "OPEN-01"), edge("ARG-01", "requires", "REQ-01")]
         code, out = run(nodes, edges, "--what-if", "OPEN-01")
         assert row("REQ-01", "awaits OPEN-01, which changed: re-review") in section(out, "flagged")
-        assert "cascade: 0 node(s) stop holding" in out
+        assert "cascade: 0 node(s) fail there" in out
         code, out = run(nodes, edges[1:], "--what-if", "OPEN-01")
         assert "nothing downstream" in out
 

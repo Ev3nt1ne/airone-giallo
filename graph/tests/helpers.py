@@ -124,8 +124,8 @@ def report(out):
 
 
 def section(out, title):
-    """The lines of one part of a cascade report: "stop holding", "still hold", "flagged", "come to hold" or "did not
-    hold"."""
+    """The lines of one part of a cascade report: "fail there", "are not argued yet there", "still hold", "flagged",
+    "come to hold" or "did not hold"."""
     lines = report(out).splitlines()
     heads = [i for i, line in enumerate(lines) if "node(s)" in line] + [len(lines)]
     for a, b in zip(heads, heads[1:]):

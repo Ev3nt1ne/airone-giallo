@@ -451,7 +451,8 @@ stops standing) and the graph is read again, place by place. Compared with befor
 | the changed node is a threat | what it obstructs is **not argued yet** where it held through that defence | yes |
 
 "Every satisfier is lost" is judged when nothing more fails, *since two satisfiers can fail a step apart.* The report
-also lists what rests on the change but did not hold there before, what the change lifts, and where the changed node
+lists what comes to fail apart from what comes to be not argued yet, each in its own section, *since a hole to fill is
+not a failure and is reviewed differently*. It also lists what rests on the change but did not hold there before, what the change lifts, and where the changed node
 itself did not hold. A cascade can start from a place (`--what-if PROD.SERVER`): every node whose domain covers it
 fails there, and the cascade is evaluated at that place.
 
@@ -735,3 +736,8 @@ migration: the nodes then say where they hold (W1).
   graph lays out the same whatever the order of its links in the file, and with `--as-of` the header line of
   `--svg`, `--dot` and `--bare` goes to stderr, so the file written holds the drawing alone. The graph's format and
   what the engine computes do not change.
+- 2026-12-15, SpecGraph 0.4.7: **the cascade report keeps failing apart from not argued yet.** `lint --what-if`
+  listed both under one heading, "stop holding there (they fail, or are not argued yet)"; it now prints "fail there"
+  and "are not argued yet there" as two sections, so a requirement whose defence is lost is no longer read as failing
+  (§11). A reason no longer repeats "(now not argued yet)" for the node itself. The graph's format and what the
+  engine computes do not change.

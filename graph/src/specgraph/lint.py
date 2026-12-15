@@ -516,7 +516,8 @@ def short_places(logic, nid, elems):
 
 
 CASCADE_TITLES = (
-    ("fails", "stop holding there (they fail, or are not argued yet): re-review them (the loss spreads)"),
+    ("fails", "fail there: re-review them (the loss spreads)"),
+    ("unargued", "are not argued yet there, a hole to fill and not a failure: re-review them (the loss spreads)"),
     ("warned", "still hold, on fewer legs: warning (stops there)"),
     ("flagged", "flagged for re-review (stops there): lost backing, or what they rest on, await or are contradicted "
                 "by changed"),

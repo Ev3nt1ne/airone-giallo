@@ -41,8 +41,8 @@ for, the picture, the kinds, how truth is computed, the links, how to write one 
 
 - **Truth is computed, never declared.** A status field can say "done" while the decision under it was withdrawn
   last week. Here whether a node holds is derived from the graph every time, so it cannot drift from the graph.
-- **A change has a known blast radius.** `lint --what-if NODE` lists what fails, what still holds on fewer legs, and
-  what should be re-read, before anyone edits the design.
+- **A change has a known blast radius.** `lint --what-if NODE` lists what fails, apart from what is left not argued yet,
+  what still holds on fewer legs, and what should be re-read, before anyone edits the design.
 - **Requirements name what they need, not who provides it.** A decision satisfies a requirement; swap the decision and
   the requirement is untouched, waiting for a new satisfier, which keeps the cascade precise.
 - **How we know is kept apart from whether it holds.** An assertion is *given*, *argued* or *measured*, and a threat

@@ -20,7 +20,7 @@ class TestCascadeRule:
         nodes = [node("ASM-01", ["all"]), node("ARG-01", ["all"]), node("ARG-02", ["all"])]
         edges = [edge("ARG-01", "requires", "ASM-01"), edge("ARG-02", "requires", "ARG-01")]
         code, out = run(nodes, edges, "--what-if", "ASM-01")
-        lost = section(out, "stop holding")
+        lost = section(out, "fail there")
         assert row("ARG-01", "requires ASM-01") + " on every cell" in lost
         assert row("ARG-02", "requires ARG-01 (failed)") + " on every cell" in lost
         assert "suspect" not in out          # a status version 2 dropped: the report names outcomes only
@@ -29,7 +29,7 @@ class TestCascadeRule:
         nodes = [node("DEC-a", ["all"]), node("REQ-01", ["all"]), node("ARG-01", ["all"])]
         edges = [edge("DEC-a", "satisfies", "REQ-01"), edge("ARG-01", "requires", "REQ-01")]
         code, out = run(nodes, edges, "--what-if", "DEC-a")
-        lost = section(out, "stop holding")
+        lost = section(out, "fail there")
         assert row("REQ-01", "UNSATISFIED — every satisfier lost (DEC-a)") in lost
         assert row("ARG-01", "requires REQ-01 (failed)") in lost
 
@@ -41,7 +41,7 @@ class TestCascadeRule:
                  edge("DEC-b", "requires", "ARG-02"), edge("DEC-a", "satisfies", "REQ-01"),
                  edge("DEC-b", "satisfies", "REQ-01")]
         code, out = run(nodes, edges, "--what-if", "ASM-01")
-        assert row("REQ-01", "UNSATISFIED — every satisfier lost (DEC-a, DEC-b)") in section(out, "stop holding")
+        assert row("REQ-01", "UNSATISFIED — every satisfier lost (DEC-a, DEC-b)") in section(out, "fail there")
         assert "REQ-01" not in section(out, "still hold")
 
     def test_sufficient_some_supporters_left_warns_and_stops(self):
@@ -50,7 +50,7 @@ class TestCascadeRule:
                  edge("ARG-01", "requires", "REQ-01")]
         code, out = run(nodes, edges, "--what-if", "DEC-a")
         assert row("REQ-01", "satisfier DEC-a lost (others remain: DEC-b)") in section(out, "still hold")
-        assert "cascade: 0 node(s) stop holding" in out
+        assert "cascade: 0 node(s) fail there" in out
         assert "ARG-01 " not in report(out)
 
     def test_backing_changed_bounds_what_it_alone_reached(self):
@@ -59,15 +59,14 @@ class TestCascadeRule:
         edges = [edge("ARG-01", "requires", "ASM-01"), edge("EVD-01", "requires", "ASM-01"),
                  edge("EVD-01", "backs", "ARG-01"), edge("ARG-02", "requires", "ARG-01")]
         code, out = run(nodes, edges, "--what-if", "EVD-01")
-        lost = section(out, "stop holding")
-        assert row("ARG-01", "its evidence EVD-01 changed: beyond what its other evidence reaches (now not argued "
-                             "yet)") in lost
+        lost = section(out, "are not argued yet there")
+        assert row("ARG-01", "its evidence EVD-01 changed: beyond what its other evidence reaches") in lost
         assert row("ARG-02", "requires ARG-01 (now not argued yet)") in lost
         # with a second backing reaching the same places, the claim stays, and is flagged
         nodes.append(node("EVD-02", ["all"]))
         edges += [edge("EVD-02", "requires", "ASM-01"), edge("EVD-02", "backs", "ARG-01")]
         code, out = run(nodes, edges, "--what-if", "EVD-01")
-        assert "cascade: 0 node(s) stop holding" in out
+        assert "cascade: 0 node(s) fail there" in out
         assert row("ARG-01", "evidence EVD-01 lost") in section(out, "flagged")
 
     def test_evidence_falls_with_its_bridge(self):
@@ -79,7 +78,7 @@ class TestCascadeRule:
         flagged = section(out, "flagged")
         assert row("EVD-01", "rests on ASM-02, lost") in flagged
         assert row("ARG-01", "evidence EVD-01 lost") in flagged
-        assert "cascade: 0 node(s) stop holding" in out
+        assert "cascade: 0 node(s) fail there" in out
 
     def test_defender_lost_warns_then_flags_the_threat(self):
         nodes = [node("ASM-01", ["all"]), node("ARG-01", ["all"]), node("ARG-02", ["all"]),
@@ -99,7 +98,7 @@ class TestCascadeRule:
         nodes = [node("ASM-01", ["all"]), node("ARG-01", ["Z1.*"])]
         edges = [edge("ARG-01", "requires", "ASM-01", domain=["Z1.PROD"])]
         code, out = run(nodes, edges, "--what-if", "ASM-01")
-        assert row("ARG-01", "requires ASM-01") + " on Z1.PROD\n" in section(out, "stop holding") + "\n"
+        assert row("ARG-01", "requires ASM-01") + " on Z1.PROD\n" in section(out, "fail there") + "\n"
 
     def test_each_cell_has_its_own_satisfiers(self):
         nodes = [node("REQ-01", ["Z2.BETA", "Z2.SCALE"]), node("DEC-a", ["Z2.BETA", "Z2.SCALE"]),
@@ -107,7 +106,7 @@ class TestCascadeRule:
         edges = [edge("DEC-a", "satisfies", "REQ-01", domain=["Z2.BETA"]),
                  edge("DEC-b", "satisfies", "REQ-01", domain=["Z2.SCALE"])]
         code, out = run(nodes, edges, "--what-if", "DEC-a")
-        assert row("REQ-01", "UNSATISFIED — every satisfier lost (DEC-a)") + " on Z2.BETA" in section(out, "stop holding")
+        assert row("REQ-01", "UNSATISFIED — every satisfier lost (DEC-a)") + " on Z2.BETA" in section(out, "fail there")
         assert "REQ-01" not in section(out, "still hold")
 
     def test_a_satisfier_that_does_not_hold_is_no_leg(self):
@@ -117,14 +116,14 @@ class TestCascadeRule:
         edges = [edge("DEC-a", "satisfies", "REQ-01"), edge("DEC-b", "satisfies", "REQ-01"),
                  edge("DEC-b", "requires", "REQ-02")]
         code, out = run(nodes, edges, "--what-if", "DEC-a")
-        assert row("REQ-01", "no satisfier holds; what is left is not argued yet") in section(out, "stop holding")
+        assert row("REQ-01", "no satisfier holds; what is left is not argued yet") in section(out, "are not argued yet there")
         assert "REQ-01" not in section(out, "still hold")
 
     def test_not_argued_yet_is_not_a_failure(self):
         nodes = [node("ASM-01", ["all"]), node("ARG-01", ["all"]), node("REQ-01", ["all"])]
         edges = [edge("ARG-01", "requires", "ASM-01"), edge("ARG-01", "requires", "REQ-01")]
         code, out = run(nodes, edges, "--what-if", "ASM-01")
-        assert "cascade: 0 node(s) stop holding" in out
+        assert "cascade: 0 node(s) fail there" in out
         assert row("ARG-01", "not argued yet there") in section(out, "did not hold")
 
     def test_a_required_node_absent_from_a_place_is_not_argued_yet(self):
@@ -243,9 +242,12 @@ class TestObstruction:
     def test_a_defence_lost_leaves_the_target_not_argued_yet(self):
         nodes, edges = self.base()
         code, out = run(nodes, edges, "--what-if", "ASM-01")
-        lost = section(out, "stop holding")
+        lost = section(out, "are not argued yet there")
         assert row("REQ-01", "obstructed by ATK-01: defender ARG-02 lost") in lost
         assert row("ARG-01", "requires REQ-01 (now not argued yet)") in lost
+        # the defender fails with its premise; what it defended is not argued yet, never listed as failing
+        assert row("ARG-02", "requires ASM-01") in section(out, "fail there")
+        assert "REQ-01" not in section(out, "fail there") and "ARG-01" not in section(out, "fail there")
         assert "UNDEFENDED — defender ARG-02 lost" in out
 
     def test_a_failing_defender_never_fails_the_target(self):
@@ -265,7 +267,7 @@ class TestObstruction:
     def test_a_defender_left_keeps_the_target(self):
         nodes, edges = self.base(defenders=("ARG-02", "ARG-03"))
         code, out = run(nodes, edges, "--what-if", "ASM-01")
-        assert "REQ-01" not in section(out, "stop holding")
+        assert "REQ-01" not in section(out, "fail there") + section(out, "are not argued yet there")
         assert "defender ARG-02 lost (others remain: ARG-03)" in out
 
     def test_what_rests_on_a_defence_is_listed_where_it_did_not_hold(self):
@@ -286,7 +288,7 @@ class TestObstruction:
     def test_a_threat_changed_sets_its_defence_aside(self):
         nodes, edges = self.base()
         code, out = run(nodes, edges, "--what-if", "ATK-01")
-        lost = section(out, "stop holding")
+        lost = section(out, "are not argued yet there")
         assert row("REQ-01", "obstructed by ATK-01: its defence set aside") in lost
         assert row("ARG-01", "requires REQ-01 (now not argued yet)") in lost
         nodes, edges = self.base(defenders=())

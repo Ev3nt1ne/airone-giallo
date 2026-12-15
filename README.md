@@ -129,7 +129,7 @@ The skill is then `/specgraph:graph`, and the command `specgraph`. `pipx install
 `uv tool install`. To run the command with nothing installed, at a fixed commit:
 
 ```
-uvx --from 'git+https://github.com/Ev3nt1ne/airone-giallo.git@959638362ca29c3214f2e85ad0f29e7afd1722c9#subdirectory=graph' specgraph
+uvx --from 'git+https://github.com/Ev3nt1ne/airone-giallo.git@4b6426c7da923bd0a6537dc4189c45c993b88e81#subdirectory=graph' specgraph
 ```
 
 See [graph/README.md](graph/README.md).
